@@ -23,6 +23,8 @@ demandes en ligne, fiche de contrôle technique, certificat imprimable, suivi cl
 
 **Télécharger le PDF** : le bouton du rapport (et de l'onglet *Rapport client* de l'atelier) crée directement un fichier PDF A4 « Rapport-CP-…pdf », sans l'adresse web ni la date que le navigateur ajoute à l'impression ; les blocs ne sont jamais coupés entre deux pages et chaque page porte la référence et son numéro. Bibliothèques incluses dans le plugin (jsPDF, html2canvas-pro, licence MIT), aucun service externe.
 
+**Travail sur plusieurs postes** : une fiche ne se modifie que sur un poste à la fois. Si elle est déjà ouverte ailleurs, un bandeau indique « Fiche ouverte sur un autre poste par … depuis … » et la fiche s'affiche en lecture seule ; « Prendre la main » recharge la fiche avec les dernières données et passe l'autre poste en lecture seule (ses modifications non enregistrées ne peuvent plus écraser la fiche). Le verrou se libère à la fermeture de la fiche, ou après 90 s sans nouvelles du poste.
+
 **Dates et langue** : toutes les dates s'affichent au format jour/mois/année (24/09/2026) ou « 24 septembre 2026 », au choix dans *Réglages → Atelier*, quelle que soit la langue de WordPress ; les pages de l'atelier, des rapports et des attestations sont déclarées en français.
 
 **Signature et tampon numériques** (*Réglages → Textes du rapport*) : signez directement dans le cadre (souris, doigt ou stylet) ou importez une image ; tampon rond généré automatiquement (nom de l'atelier, SIRET / agrément, date du contrôle, couleur d'encre réglable) ou image de votre propre tampon (le fond blanc devient transparent). Ils apparaissent dans la case « Signature et cachet » du rapport ; case à décocher dans le panneau *Suivi* pour ne pas signer un rapport.

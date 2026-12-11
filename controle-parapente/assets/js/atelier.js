@@ -61,6 +61,8 @@
 	// Enregistrement automatique : chaque modification est enregistrée en arrière-plan, sans recharger la page.
 	var form = document.getElementById( 'cp-fiche-form' );
 	var reportStale = false;
+	var readOnly = false; // fiche ouverte en lecture seule (verrou détenu par un autre poste)
+	var goReadOnly = function () {};
 	if ( form ) {
 		var info = document.querySelector( '.cp-autosave' );
 		var saveBtn = form.querySelector( '.cp-save-btn' );
@@ -101,6 +103,9 @@
 		var save = function () {
 			clearTimeout( timer );
 			clearTimeout( retry );
+			if ( readOnly ) {
+				return;
+			}
 			if ( saving ) {
 				again = true;
 				return;
@@ -119,7 +124,9 @@
 						throw new Error( 'Session expirée : rechargez la page.' );
 					} ).then( function ( json ) {
 						if ( ! r.ok || ! json.success ) {
-							throw new Error( json && json.data && json.data.message ? json.data.message : 'Erreur ' + r.status );
+							var error = new Error( json && json.data && json.data.message ? json.data.message : 'Erreur ' + r.status );
+							error.lock = json && json.data && json.data.locked ? json.data : null;
+							throw error;
 						}
 						return json.data;
 					} );
@@ -140,6 +147,11 @@
 					setInfo( dirty ? 'pending' : 'saved', dirty ? 'Modifications en cours…' : '✓ Enregistré à ' + data.time );
 				} )
 				.catch( function ( err ) {
+					if ( err && err.lock ) {
+						// Un autre poste a pris la main : on passe en lecture seule sans rien écraser.
+						goReadOnly( err.lock.by, err.lock.since, true );
+						return;
+					}
 					dirty = true;
 					setInfo( 'error', '⚠ ' + ( err && err.message ? err.message : 'Échec de l\'enregistrement' ) + ' — nouvel essai…' );
 					retry = setTimeout( save, 8000 );
@@ -154,6 +166,9 @@
 		};
 
 		var mark = function () {
+			if ( readOnly ) {
+				return;
+			}
 			dirty = true;
 			setInfo( 'pending', 'Modifications en cours…' );
 			updateButton();
@@ -199,7 +214,7 @@
 
 		// En quittant la page : dernier enregistrement envoyé en arrière-plan.
 		var flush = function () {
-			if ( dirty && ! saving && navigator.sendBeacon ) {
+			if ( dirty && ! saving && ! readOnly && navigator.sendBeacon ) {
 				var body = new FormData( form );
 				body.append( 'cp_ajax', '1' );
 				if ( navigator.sendBeacon( form.getAttribute( 'action' ), body ) ) {
@@ -217,6 +232,85 @@
 			if ( saving || ( dirty && ! navigator.sendBeacon ) ) {
 				e.preventDefault();
 				e.returnValue = '';
+			}
+		} );
+	}
+
+	// Verrou de fiche : une seule modification à la fois, sur un seul poste.
+	if ( form && form.getAttribute( 'data-lock-token' ) ) {
+		var banner = document.querySelector( '.cp-lock-banner' );
+		var bannerText = banner ? banner.querySelector( '.cp-lock-text' ) : null;
+		var takeBtn = banner ? banner.querySelector( '.cp-lock-take' ) : null;
+		var info = document.querySelector( '.cp-autosave' );
+		var lockCall = function ( action, extra ) {
+			var body = new FormData();
+			body.append( 'action', action );
+			body.append( 'nonce', form.getAttribute( 'data-lock-nonce' ) );
+			body.append( 'post_id', form.querySelector( '[name="cp_post_id"]' ).value );
+			body.append( 'token', form.getAttribute( 'data-lock-token' ) );
+			Object.keys( extra || {} ).forEach( function ( k ) {
+				body.append( k, extra[ k ] );
+			} );
+			return body;
+		};
+		// Lecture seule : les blocs de saisie sont inactifs (l'onglet Rapport reste consultable).
+		var setInert = function ( on ) {
+			form.querySelectorAll( '.cp-card, .cp-savebar' ).forEach( function ( el ) {
+				if ( ! el.closest( '[data-panel="rapport"]' ) ) {
+					el.inert = on;
+				}
+			} );
+			form.classList.toggle( 'is-readonly', on );
+		};
+		goReadOnly = function ( by, since, taken ) {
+			readOnly = true;
+			setInert( true );
+			if ( banner ) {
+				bannerText.textContent = ( taken ?
+					'Un autre poste a pris la main sur cette fiche (' + ( by || 'autre utilisateur' ) + ', depuis ' + since + '). Vos dernières modifications non enregistrées ne l\'ont pas été.' :
+					'Fiche ouverte sur un autre poste par ' + ( by || 'un autre utilisateur' ) + ' depuis ' + since + '. Vous la consultez en lecture seule.' );
+				banner.hidden = false;
+			}
+			if ( info ) {
+				info.setAttribute( 'data-state', 'error' );
+				info.textContent = 'Lecture seule';
+			}
+		};
+		if ( form.getAttribute( 'data-lock-owner' ) !== '1' ) {
+			goReadOnly( form.getAttribute( 'data-lock-by' ), form.getAttribute( 'data-lock-since' ), false );
+		}
+		// Le poste qui modifie renouvelle son verrou ; un poste en lecture seule regarde s'il est libéré.
+		var ping = function () {
+			fetch( form.getAttribute( 'data-ajax' ), { method: 'POST', body: lockCall( 'cp_lock_ping', readOnly ? { watch: '1' } : {} ), credentials: 'same-origin' } )
+				.then( function ( r ) {
+					return r.json();
+				} )
+				.then( function ( json ) {
+					if ( ! json || ! json.success ) {
+						return;
+					}
+					if ( ! json.data.owner && ! readOnly ) {
+						goReadOnly( json.data.by, json.data.since, true );
+					} else if ( json.data.free && readOnly && bannerText ) {
+						bannerText.textContent = 'La fiche est libre : rechargez la page pour la modifier avec les dernières données.';
+						takeBtn.textContent = 'Recharger';
+					}
+				} )
+				.catch( function () {} );
+		};
+		setInterval( ping, 30000 );
+		if ( takeBtn ) {
+			takeBtn.addEventListener( 'click', function () {
+				takeBtn.disabled = true;
+				fetch( form.getAttribute( 'data-ajax' ), { method: 'POST', body: lockCall( 'cp_lock_ping', { take: '1' } ), credentials: 'same-origin' } )
+					.then( function () {
+						window.location.reload();
+					} );
+			} );
+		}
+		window.addEventListener( 'pagehide', function () {
+			if ( ! readOnly && navigator.sendBeacon ) {
+				navigator.sendBeacon( form.getAttribute( 'data-ajax' ), lockCall( 'cp_lock_release' ) );
 			}
 		} );
 	}

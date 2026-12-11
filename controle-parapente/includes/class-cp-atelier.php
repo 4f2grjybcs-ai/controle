@@ -164,6 +164,10 @@ class CP_Atelier {
 				}
 				check_admin_referer( CP_Admin::NONCE, 'cp_nonce' );
 				self::check_post( $post_id );
+				if ( ! CP_Lock::can_save( $post_id, isset( $_POST['cp_lock_token'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_lock_token'] ) ) : '' ) ) {
+					wp_safe_redirect( self::url( array( 'fiche' => $post_id, 'msg' => 'locked' ) ) );
+					exit;
+				}
 				$raw = isset( $_POST['cp'] ) && is_array( $_POST['cp'] ) ? wp_unslash( $_POST['cp'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- nettoyé par CP_Controle::sanitize().
 				// Le statut de référence est celui affiché à l'ouverture de la fiche : l'enregistrement automatique
 				// ne prévient jamais le client, c'est le bouton « Enregistrer » qui le fait.
@@ -245,6 +249,21 @@ class CP_Atelier {
 		}
 		if ( ! $post_id || CP_Post_Type::POST_TYPE !== get_post_type( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) {
 			wp_send_json_error( array( 'message' => __( 'Accès refusé.', 'controle-parapente' ) ), 403 );
+		}
+		// Fiche ouverte et modifiée sur un autre poste : on n'écrase pas son travail.
+		$token = isset( $_POST['cp_lock_token'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_lock_token'] ) ) : '';
+		if ( ! CP_Lock::can_save( $post_id, $token ) ) {
+			$holder = CP_Lock::holder( $post_id );
+			wp_send_json_error(
+				array(
+					'locked'  => true,
+					'by'      => $holder['by'],
+					'since'   => $holder['since'],
+					/* translators: 1: utilisateur, 2: heure */
+					'message' => sprintf( __( 'Fiche ouverte sur un autre poste par %1$s depuis %2$s : modifications non enregistrées.', 'controle-parapente' ), $holder['by'], $holder['since'] ),
+				),
+				409
+			);
 		}
 		$raw = isset( $_POST['cp'] ) && is_array( $_POST['cp'] ) ? wp_unslash( $_POST['cp'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- nettoyé par CP_Controle::sanitize().
 		// phpcs:enable
@@ -644,6 +663,7 @@ class CP_Atelier {
 			'saved'    => array( 'ok', __( 'Fiche enregistrée.', 'controle-parapente' ) ),
 			'sent'     => array( 'ok', __( 'Rapport envoyé au client par e-mail.', 'controle-parapente' ) ),
 			'nomail'   => array( 'warn', __( 'Rapport non envoyé : le contrôle doit être terminé et l\'e-mail du client renseigné.', 'controle-parapente' ) ),
+			'locked'   => array( 'warn', __( 'Modifications non enregistrées : la fiche est ouverte sur un autre poste.', 'controle-parapente' ) ),
 			'sendfail' => array( 'warn', __( 'L\'e-mail n\'a pas pu être envoyé (vérifiez la configuration e-mail du site).', 'controle-parapente' ) ),
 		);
 		$reserve = CP_Reserve::is_reserve( $d );
@@ -688,7 +708,24 @@ class CP_Atelier {
 			<?php endforeach; ?>
 		</nav>
 
-		<form method="post" action="<?php echo esc_url( self::url( array( 'fiche' => $post_id ) ) ); ?>" class="cp-fiche-form" id="cp-fiche-form">
+		<?php
+		// Verrou : cette page reçoit son propre jeton (deux onglets ou deux postes = deux jetons).
+		$lock_token = CP_Lock::new_token();
+		$lock_owner = CP_Lock::acquire( $post_id, $lock_token );
+		$holder     = $lock_owner ? array( 'by' => '', 'since' => '' ) : CP_Lock::holder( $post_id );
+		?>
+		<div class="cp-lock-banner" role="alert" hidden>
+			<p class="cp-lock-text"></p>
+			<button type="button" class="cp-btn cp-btn--primary cp-lock-take"><?php esc_html_e( 'Prendre la main', 'controle-parapente' ); ?></button>
+		</div>
+		<form method="post" action="<?php echo esc_url( self::url( array( 'fiche' => $post_id ) ) ); ?>" class="cp-fiche-form" id="cp-fiche-form"
+			data-lock-token="<?php echo esc_attr( $lock_token ); ?>"
+			data-lock-owner="<?php echo $lock_owner ? '1' : '0'; ?>"
+			data-lock-by="<?php echo esc_attr( $holder['by'] ); ?>"
+			data-lock-since="<?php echo esc_attr( $holder['since'] ); ?>"
+			data-lock-nonce="<?php echo esc_attr( wp_create_nonce( CP_Lock::NONCE ) ); ?>"
+			data-ajax="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>">
+			<input type="hidden" name="cp_lock_token" value="<?php echo esc_attr( $lock_token ); ?>" />
 			<input type="hidden" name="cp_atelier_action" value="save" />
 			<input type="hidden" name="cp_post_id" id="post_ID" value="<?php echo esc_attr( $post_id ); ?>" />
 			<input type="hidden" name="cp_tab" id="cp-tab" value="client" />
