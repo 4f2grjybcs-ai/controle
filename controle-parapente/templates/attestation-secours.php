@@ -48,7 +48,7 @@ $rows = static function ( array $items ) {
 	}
 };
 ?><!DOCTYPE html>
-<html <?php language_attributes(); ?>>
+<html lang="fr-FR">
 <head>
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />

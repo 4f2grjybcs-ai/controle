@@ -821,7 +821,19 @@ class CP_Controle {
 		if ( '' === $date ) {
 			return '—';
 		}
-		$ts = strtotime( $date . ' 12:00:00' );
-		return $ts ? date_i18n( get_option( 'date_format' ), $ts ) : '—';
+		$ts     = strtotime( $date . ' 12:00:00' );
+		$format = (string) CP_Settings::get( 'date_format' );
+		// Jour / mois / année par défaut, quel que soit le format choisi pour le reste du site.
+		$format = 'wp' === $format ? get_option( 'date_format' ) : ( '' !== $format ? $format : 'd/m/Y' );
+		if ( ! $ts ) {
+			return '—';
+		}
+		// Mois toujours en français, même si WordPress est réglé dans une autre langue.
+		if ( 'j F Y' === $format ) {
+			$months = array( 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre' );
+			$day    = (int) gmdate( 'j', $ts );
+			return ( 1 === $day ? '1er' : $day ) . ' ' . $months[ (int) gmdate( 'n', $ts ) - 1 ] . ' ' . gmdate( 'Y', $ts );
+		}
+		return date_i18n( $format, $ts );
 	}
 }

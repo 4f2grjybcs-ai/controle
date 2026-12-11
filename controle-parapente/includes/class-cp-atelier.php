@@ -322,7 +322,7 @@ class CP_Atelier {
 			'fiche' => $post_id ? (string) get_post_meta( $post_id, CP_Controle::META_REFERENCE, true ) : '',
 		);
 		?><!DOCTYPE html>
-<html <?php language_attributes(); ?>>
+<html lang="fr-FR">
 <head>
 	<meta charset="<?php bloginfo( 'charset' ); ?>" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -402,6 +402,8 @@ class CP_Atelier {
 					array(
 						'redirect'       => self::url(),
 						'label_username' => __( 'Identifiant ou e-mail', 'controle-parapente' ),
+						'label_password' => __( 'Mot de passe', 'controle-parapente' ),
+						'label_remember' => __( 'Se souvenir de moi', 'controle-parapente' ),
 						'label_log_in'   => __( 'Se connecter', 'controle-parapente' ),
 					)
 				);
@@ -598,7 +600,7 @@ class CP_Atelier {
 								<?php if ( CP_Reserve::is_reserve( $d ) ) : ?><span class="cp-kind"><?php esc_html_e( 'Secours', 'controle-parapente' ); ?></span><?php endif; ?>
 								<?php if ( 'qr' === $d['source'] ) : ?><span class="cp-src" title="<?php esc_attr_e( 'Enregistrée par le client avec le QR code', 'controle-parapente' ); ?>">QR</span><?php endif; ?>
 							</td>
-							<td><?php echo esc_html( get_the_date( '', $p ) ); ?></td>
+							<td><?php echo esc_html( CP_Controle::format_date( get_the_date( 'Y-m-d', $p ) ) ); ?></td>
 							<td><?php echo esc_html( $d['pilot_name'] ? $d['pilot_name'] : '—' ); ?></td>
 							<td>
 								<?php echo esc_html( '' !== trim( $d['brand'] . $d['model'] ) ? CP_Controle::equipment_label( $d ) : '—' ); ?>

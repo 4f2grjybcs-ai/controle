@@ -68,6 +68,11 @@ class CP_Settings {
 			'logo_id'             => array( 'atelier', 'logo', __( 'Logo', 'controle-parapente' ), 0, __( 'Affiché en haut de l\'espace atelier et du rapport client.', 'controle-parapente' ) ),
 			'accent_color'        => array( 'atelier', 'color', __( 'Couleur d\'accent', 'controle-parapente' ), '#c0643f' ),
 			'h_admin'             => array( 'atelier', 'heading', __( 'Fonctionnement', 'controle-parapente' ) ),
+			'date_format'         => array( 'atelier', 'select', __( 'Format des dates', 'controle-parapente' ), 'd/m/Y', __( 'Utilisé dans l\'atelier, les rapports, les attestations et les e-mails.', 'controle-parapente' ), array(
+				'd/m/Y' => __( 'Jour/mois/année — 24/09/2026', 'controle-parapente' ),
+				'j F Y' => __( 'Jour mois année — 24 septembre 2026', 'controle-parapente' ),
+				'wp'    => __( 'Format réglé dans WordPress (Réglages → Général)', 'controle-parapente' ),
+			) ),
 			'notify_email'        => array( 'atelier', 'email', __( 'E-mail recevant les nouvelles demandes', 'controle-parapente' ), get_option( 'admin_email' ) ),
 			'reference_prefix'    => array( 'atelier', 'text', __( 'Préfixe des références', 'controle-parapente' ), 'CP', __( 'Ex. CP → CP-2026-0001', 'controle-parapente' ) ),
 			'validity_months'     => array( 'atelier', 'number', __( 'Prochain contrôle conseillé après (mois)', 'controle-parapente' ), 36, __( 'PMA : 3 ans maximum par défaut, sauf indication du manuel de l\'aile.', 'controle-parapente' ) ),

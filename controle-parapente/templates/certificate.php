@@ -102,7 +102,7 @@ $level_text = static function ( $level, $bad = null, $warn = null ) {
 	return isset( $labels[ $level ] ) ? $labels[ $level ] : '—';
 };
 ?><!DOCTYPE html>
-<html <?php language_attributes(); ?>>
+<html lang="fr-FR">
 <head>
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />

@@ -283,7 +283,7 @@ class CP_Shortcodes {
 			<?php wp_nonce_field( self::NONCE, 'cp_nonce' ); ?>
 			<input type="hidden" name="cp_action" value="demande" />
 			<input type="hidden" name="cp_mode" value="<?php echo esc_attr( $depot ? 'depot' : 'demande' ); ?>" />
-			<p class="cp-hp" aria-hidden="true"><label>Website <input type="text" name="cp_website" tabindex="-1" autocomplete="off" /></label></p>
+			<p class="cp-hp" aria-hidden="true"><label>Site web <input type="text" name="cp_website" tabindex="-1" autocomplete="off" /></label></p>
 
 			<?php if ( self::shown( array( 'pilot_name', 'email', 'phone', 'address' ) ) ) : ?>
 			<fieldset>
