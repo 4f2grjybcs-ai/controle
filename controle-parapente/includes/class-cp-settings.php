@@ -142,6 +142,7 @@ class CP_Settings {
 				'none'  => __( 'Pas de tampon', 'controle-parapente' ),
 			) ),
 			'stamp_center'        => array( 'rapport', 'text', __( 'Texte au centre du tampon automatique', 'controle-parapente' ), __( 'CONTRÔLÉ', 'controle-parapente' ) ),
+			'stamp_center_reserve' => array( 'rapport', 'text', __( 'Texte au centre du tampon sur une attestation de pliage', 'controle-parapente' ), __( 'PLIÉ', 'controle-parapente' ) ),
 			'stamp_color'         => array( 'rapport', 'color', __( 'Couleur de l\'encre du tampon', 'controle-parapente' ), '#1f4e8c' ),
 			'stamp_image'         => array( 'rapport', 'image_data', __( 'Image de mon tampon', 'controle-parapente' ), '', __( 'Scan ou photo du tampon sur fond blanc (le blanc devient transparent). Utilisée avec « Image de mon tampon ».', 'controle-parapente' ), array( 'pad' => false ) ),
 
@@ -439,9 +440,10 @@ class CP_Settings {
 	/**
 	 * Tampon de l'atelier dessiné en SVG (encre, double cercle, texte en arc), ou '' si désactivé.
 	 *
-	 * @param string $date Date affichée au centre (déjà formatée).
+	 * @param string      $date   Date affichée au centre (déjà formatée).
+	 * @param string|null $center Texte du centre (par défaut : réglage « Texte au centre du tampon »).
 	 */
-	public static function stamp_svg( $date = '' ) {
+	public static function stamp_svg( $date = '', $center = null ) {
 		$mode = self::get( 'stamp_mode' );
 		if ( 'image' === $mode ) {
 			$img = (string) self::get( 'stamp_image' );
@@ -454,7 +456,7 @@ class CP_Settings {
 		$ink    = $ink ? $ink : '#1f4e8c';
 		$name   = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( (string) self::get( 'workshop_name' ) ) : strtoupper( (string) self::get( 'workshop_name' ) );
 		$bottom = (string) self::get( 'workshop_approval' );
-		$center = (string) self::get( 'stamp_center' );
+		$center = null === $center ? (string) self::get( 'stamp_center' ) : (string) $center;
 		$len    = static function ( $text ) {
 			return function_exists( 'mb_strlen' ) ? mb_strlen( $text ) : strlen( $text );
 		};

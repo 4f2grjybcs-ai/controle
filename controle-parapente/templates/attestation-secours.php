@@ -37,7 +37,7 @@ $statement = str_replace(
 
 $signed    = '1' === $d['sign_report'];
 $signature = $signed ? (string) $settings['signature_image'] : '';
-$stamp     = $signed ? CP_Settings::stamp_svg( $d['check_date'] ? date_i18n( 'd/m/Y', strtotime( $d['check_date'] ) ) : '' ) : '';
+$stamp     = $signed ? CP_Settings::stamp_svg( $d['check_date'] ? date_i18n( 'd/m/Y', strtotime( $d['check_date'] ) ) : '', $settings['stamp_center_reserve'] ) : '';
 
 $rows = static function ( array $items ) {
 	foreach ( $items as $name => $value ) {
