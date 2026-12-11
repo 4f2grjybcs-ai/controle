@@ -12,10 +12,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $logo    = CP_Settings::logo_url( 'medium' );
-$checks  = CP_Reserve::checks();
-$states  = CP_Reserve::check_states();
-$results = CP_Reserve::results();
-$ok      = 'ok' === $d['reserve_result'];
 $label   = CP_Reserve::label( $d );
 $mount   = CP_Reserve::mount_label( $d );
 $title   = $settings['reserve_title'];
@@ -108,18 +104,14 @@ $rows = static function ( array $items ) {
 			<?php endif; ?>
 		</section>
 
-		<section class="cp-verdict-box cp-verdict-<?php echo esc_attr( $ok ? 'navigable' : ( 'nok' === $d['reserve_result'] ? 'non_navigable' : 'none' ) ); ?>">
-			<div class="cp-verdict-main">
-				<span class="cp-small"><?php esc_html_e( 'Résultat', 'controle-parapente' ); ?></span>
-				<strong><?php echo esc_html( $ok ? __( 'Pliage valide', 'controle-parapente' ) : ( 'nok' === $d['reserve_result'] ? __( 'Parachute non apte', 'controle-parapente' ) : __( 'Pliage en cours', 'controle-parapente' ) ) ); ?></strong>
-			</div>
+		<section class="cp-verdict-box cp-verdict-navigable cp-verdict-reserve">
 			<div>
 				<span class="cp-small"><?php esc_html_e( 'Date du pliage', 'controle-parapente' ); ?></span>
 				<strong><?php echo esc_html( CP_Controle::format_date( $d['check_date'] ) ); ?></strong>
 			</div>
 			<div>
 				<span class="cp-small"><?php esc_html_e( 'Valable jusqu\'au', 'controle-parapente' ); ?></span>
-				<strong><?php echo esc_html( $ok ? CP_Controle::format_date( $d['next_date'] ) : '—' ); ?></strong>
+				<strong><?php echo esc_html( CP_Controle::format_date( $d['next_date'] ) ); ?></strong>
 				<span class="cp-small"><?php esc_html_e( 'pour le montage indiqué uniquement', 'controle-parapente' ); ?></span>
 			</div>
 		</section>
@@ -161,31 +153,6 @@ $rows = static function ( array $items ) {
 			</div>
 		</section>
 
-		<?php $done = array_filter( $d['reserve_checks'] ); ?>
-		<?php if ( $done ) : ?>
-			<section class="cp-inspection">
-				<h2><?php esc_html_e( 'Vérifications effectuées', 'controle-parapente' ); ?></h2>
-				<table class="cp-table">
-					<thead><tr><th><?php esc_html_e( 'Point vérifié', 'controle-parapente' ); ?></th><th><?php esc_html_e( 'État', 'controle-parapente' ); ?></th></tr></thead>
-					<tbody>
-					<?php foreach ( $checks as $key => $text ) : ?>
-						<?php
-						if ( empty( $d['reserve_checks'][ $key ] ) ) {
-							continue;
-						}
-						$state = $d['reserve_checks'][ $key ];
-						$class = array( 'ok' => 'lvl-ok', 'obs' => 'lvl-warn', 'nok' => 'lvl-bad' );
-						?>
-						<tr>
-							<td><?php echo esc_html( $text ); ?></td>
-							<td class="<?php echo esc_attr( isset( $class[ $state ] ) ? $class[ $state ] : '' ); ?>"><?php echo esc_html( $states[ $state ] ); ?></td>
-						</tr>
-					<?php endforeach; ?>
-					</tbody>
-				</table>
-			</section>
-		<?php endif; ?>
-
 		<?php if ( $d['reserve_notes'] ) : ?>
 			<section class="cp-note">
 				<h2><?php esc_html_e( 'Observations', 'controle-parapente' ); ?></h2>
@@ -193,13 +160,9 @@ $rows = static function ( array $items ) {
 			</section>
 		<?php endif; ?>
 
-		<?php if ( $ok ) : ?>
-			<section class="cp-statement">
-				<p><?php echo esc_html( $statement ); ?></p>
-			</section>
-		<?php elseif ( 'nok' === $d['reserve_result'] ) : ?>
-			<p class="cp-partial"><?php esc_html_e( 'Le parachute n\'a pas été jugé apte : aucune attestation de pliage n\'est délivrée.', 'controle-parapente' ); ?></p>
-		<?php endif; ?>
+		<section class="cp-statement">
+			<p><?php echo esc_html( $statement ); ?></p>
+		</section>
 
 		<?php $report_photos = CP_Photos::for_report( $d ); ?>
 		<?php if ( $report_photos ) : ?>

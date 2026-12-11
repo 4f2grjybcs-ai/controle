@@ -650,7 +650,6 @@ class CP_Atelier {
 		}
 		$tabs     = $reserve ? array(
 			'client'  => __( 'Client & parachute', 'controle-parapente' ),
-			'pliage'  => __( 'Pliage', 'controle-parapente' ),
 			'photos'  => __( 'Photos', 'controle-parapente' ),
 			'rapport' => __( 'Attestation', 'controle-parapente' ),
 		) : array(
@@ -701,10 +700,8 @@ class CP_Atelier {
 						self::card( __( 'Client', 'controle-parapente' ), array( 'CP_Admin', 'box_pilot' ), $post );
 						self::card( __( 'Parachute de secours', 'controle-parapente' ), array( 'CP_Reserve', 'box_parachute' ), $post );
 						self::card( __( 'Montage', 'controle-parapente' ), array( 'CP_Reserve', 'box_mount' ), $post );
+						self::card( __( 'Observations', 'controle-parapente' ), array( 'CP_Reserve', 'box_pack' ), $post );
 						?>
-					</div>
-					<div class="cp-panel" data-panel="pliage">
-						<?php self::card( __( 'Pliage et vérifications', 'controle-parapente' ), array( 'CP_Reserve', 'box_pack' ), $post ); ?>
 					</div>
 					<?php else : ?>
 					<div class="cp-panel" data-panel="client">

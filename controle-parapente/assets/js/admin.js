@@ -231,7 +231,7 @@
 			nextDate.value = d.toISOString().slice( 0, 10 );
 		} );
 	}
-	// Pliage de secours : champs sellette / container masqués pour un pliage simple ; tout « Conforme ».
+	// Pliage de secours : champs sellette / container masqués pour un pliage simple.
 	document.querySelectorAll( 'input[name="cp[reserve_mount]"]' ).forEach( function ( radio ) {
 		radio.addEventListener( 'change', function () {
 			var box = document.querySelector( '.cp-container-fields' );
@@ -240,17 +240,6 @@
 			}
 		} );
 	} );
-	var reserveOk = document.querySelector( '.cp-reserve-all-ok' );
-	if ( reserveOk ) {
-		reserveOk.addEventListener( 'click', function () {
-			document.querySelectorAll( '.cp-reserve-state' ).forEach( function ( select ) {
-				if ( select.value === '' ) {
-					select.value = 'ok';
-				}
-			} );
-			reserveOk.closest( 'form' ) && reserveOk.closest( 'form' ).dispatchEvent( new Event( 'change', { bubbles: true } ) );
-		} );
-	}
 
 	// Reprendre un client / une aile déjà venus : pré-remplit la fiche.
 	var search = document.getElementById( 'cp-previous-search' );

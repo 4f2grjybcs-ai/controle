@@ -32,30 +32,8 @@ class CP_Reserve {
 		);
 	}
 
-	public static function check_states() {
-		return array(
-			''    => '—',
-			'ok'  => __( 'Conforme', 'controle-parapente' ),
-			'obs' => __( 'Avec observation', 'controle-parapente' ),
-			'nok' => __( 'Non conforme', 'controle-parapente' ),
-			'na'  => __( 'Non applicable', 'controle-parapente' ),
-		);
-	}
 
-	public static function results() {
-		return array(
-			''    => __( '— Non défini —', 'controle-parapente' ),
-			'ok'  => __( 'Pliage effectué — parachute apte', 'controle-parapente' ),
-			'nok' => __( 'Parachute non apte — pas d\'attestation', 'controle-parapente' ),
-		);
-	}
 
-	/**
-	 * Points vérifiés au pliage (réglages) : [ 'cle' => 'Libellé' ].
-	 */
-	public static function checks() {
-		return CP_Settings::keyed_list( 'reserve_checks' );
-	}
 
 	public static function defaults() {
 		return array(
@@ -66,8 +44,6 @@ class CP_Reserve {
 			'container_size'    => '',
 			'reserve_max_load'  => '',
 			'reserve_last_pack' => '',
-			'reserve_checks'    => array(),
-			'reserve_result'    => '',
 			'reserve_notes'     => '',
 		);
 	}
@@ -76,19 +52,10 @@ class CP_Reserve {
 		$out = array(
 			'reserve_mount'     => isset( $raw['reserve_mount'] ) && array_key_exists( $raw['reserve_mount'], self::mounts() ) ? $raw['reserve_mount'] : 'sellette',
 			'reserve_last_pack' => CP_Controle::sanitize_date( isset( $raw['reserve_last_pack'] ) ? $raw['reserve_last_pack'] : '' ),
-			'reserve_result'    => isset( $raw['reserve_result'] ) && array_key_exists( $raw['reserve_result'], self::results() ) ? $raw['reserve_result'] : '',
 			'reserve_notes'     => isset( $raw['reserve_notes'] ) ? sanitize_textarea_field( $raw['reserve_notes'] ) : '',
-			'reserve_checks'    => array(),
 		);
 		foreach ( array( 'container_brand', 'container_model', 'container_size', 'reserve_max_load' ) as $key ) {
 			$out[ $key ] = isset( $raw[ $key ] ) ? sanitize_text_field( $raw[ $key ] ) : '';
-		}
-		$states = self::check_states();
-		foreach ( array_keys( self::checks() ) as $key ) {
-			$state = isset( $raw['reserve_checks'][ $key ] ) ? (string) $raw['reserve_checks'][ $key ] : '';
-			if ( '' !== $state && isset( $states[ $state ] ) ) {
-				$out['reserve_checks'][ $key ] = $state;
-			}
 		}
 		return $out;
 	}
@@ -186,22 +153,7 @@ class CP_Reserve {
 	}
 
 	public static function box_pack( $post ) {
-		$d      = CP_Controle::get( $post->ID );
-		$states = self::check_states();
-		echo '<table class="widefat striped cp-reserve-checks"><thead><tr><th>' . esc_html__( 'Point vérifié', 'controle-parapente' ) . '</th><th>' . esc_html__( 'État', 'controle-parapente' ) . '</th></tr></thead><tbody>';
-		foreach ( self::checks() as $key => $label ) {
-			$current = isset( $d['reserve_checks'][ $key ] ) ? $d['reserve_checks'][ $key ] : '';
-			echo '<tr><td>' . esc_html( $label ) . '</td><td><select class="cp-reserve-state" name="cp[reserve_checks][' . esc_attr( $key ) . ']">';
-			foreach ( $states as $value => $text ) {
-				printf( '<option value="%s"%s>%s</option>', esc_attr( $value ), selected( $current, $value, false ), esc_html( $text ) );
-			}
-			echo '</select></td></tr>';
-		}
-		echo '</tbody></table>';
-		printf( '<p><button type="button" class="button cp-reserve-all-ok">%s</button></p>', esc_html__( 'Tout marquer « Conforme » (champs vides)', 'controle-parapente' ) );
-		echo '<div class="cp-grid">';
-		self::select( 'reserve_result', __( 'Résultat', 'controle-parapente' ), $d['reserve_result'], self::results() );
-		echo '</div>';
+		$d = CP_Controle::get( $post->ID );
 		printf(
 			'<p class="cp-field cp-field--wide"><label for="cp-reserve_notes">%s</label><textarea id="cp-reserve_notes" name="cp[reserve_notes]" rows="3" class="widefat">%s</textarea></p>',
 			esc_html__( 'Observations (figurent sur l\'attestation)', 'controle-parapente' ),

@@ -87,7 +87,7 @@ class CP_Admin {
 			add_meta_box( 'cp-pilot', __( 'Client', 'controle-parapente' ), array( __CLASS__, 'box_pilot' ), $pt, 'normal', 'high' );
 			add_meta_box( 'cp-reserve', __( 'Parachute de secours', 'controle-parapente' ), array( 'CP_Reserve', 'box_parachute' ), $pt, 'normal', 'high' );
 			add_meta_box( 'cp-mount', __( 'Montage', 'controle-parapente' ), array( 'CP_Reserve', 'box_mount' ), $pt, 'normal', 'default' );
-			add_meta_box( 'cp-pack', __( 'Pliage et vérifications', 'controle-parapente' ), array( 'CP_Reserve', 'box_pack' ), $pt, 'normal', 'default' );
+			add_meta_box( 'cp-pack', __( 'Observations', 'controle-parapente' ), array( 'CP_Reserve', 'box_pack' ), $pt, 'normal', 'default' );
 			add_meta_box( 'cp-photos', __( 'Photos', 'controle-parapente' ), array( 'CP_Photos', 'render_box' ), $pt, 'normal', 'default' );
 			return;
 		}
