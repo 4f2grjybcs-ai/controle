@@ -89,7 +89,7 @@ Dans l'espace atelier, le calage a son propre onglet **« Calage »** dans la fi
    - Flèches et Entrée pour se déplacer ; collez une colonne (ou un bloc) depuis Excel, Google Sheets ou le logiciel du laser.
    - Sous la feuille : l'écart moyen par groupe et l'**aperçu du dessin client**, mis à jour pendant la saisie.
 
-**Rapport client** : uniquement le **dessin de l'aile vue de dessus**, **avant intervention** (1ère mesure) et **après intervention** (mesure finale) ; chaque groupe y est placé sur ses points d'accroche ; sur chaque dessin, **le groupe le plus court est ramené à 0** et chaque étiquette montre de combien les autres groupes sont plus longs (vert dans la tolérance, rouge au-delà), pour bien voir la forme du calage. Les freins gardent leur écart à la cote usine. Le rapport (client comme atelier) n'affiche pas de tableau par suspente pour le calage : seulement les infos (tolérance, dates, offset) et les dessins ; le détail reste dans l'onglet Calage.
+**Rapport client** : uniquement le **dessin de l'aile vue de dessus**, **avant intervention** (1ère mesure) et **après intervention** (mesure finale) ; chaque groupe y est placé sur ses points d'accroche ; sur chaque dessin, **la moyenne de la rangée la plus courte est ramenée à 0** et chaque étiquette montre l'écart du groupe par rapport à elle (vert dans la tolérance, rouge au-delà), pour bien voir la forme du calage. Les freins gardent leur écart à la cote usine. Le rapport (client comme atelier) n'affiche pas de tableau par suspente pour le calage : seulement les infos (tolérance, dates, offset) et les dessins ; le détail reste dans l'onglet Calage.
 
 ## Installation
 

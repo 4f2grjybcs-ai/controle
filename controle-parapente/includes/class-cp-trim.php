@@ -777,7 +777,7 @@ class CP_Trim {
 					echo esc_html(
 						sprintf(
 							/* translators: %s: tolérance */
-							__( 'Aile vue de dessus, bord d\'attaque en haut. Sur chaque dessin, le groupe de suspentes le plus court est ramené à 0 : chaque étiquette donne, en mm, de combien le groupe est plus long que lui, pour bien voir la forme du calage (avants par rapport aux arrières). Vert : différence dans la tolérance de %1$s mm ; rouge : au-delà. Freins : écart à la cote du constructeur (plage %2$s à +%3$s mm).', 'controle-parapente' ),
+							__( 'Aile vue de dessus, bord d\'attaque en haut. Sur chaque dessin, la moyenne de la rangée la plus courte est ramenée à 0 : chaque étiquette donne, en mm, l\'écart du groupe par rapport à elle, pour bien voir la forme du calage (avants par rapport aux arrières). Vert : écart dans la tolérance de ± %1$s mm ; rouge : au-delà. Freins : écart à la cote du constructeur (plage %2$s à +%3$s mm).', 'controle-parapente' ),
 							self::length( self::tolerance( $trim ) ),
 							self::length( (float) CP_Settings::get( 'brake_min' ) ),
 							self::length( (float) CP_Settings::get( 'brake_max' ) )
@@ -1005,14 +1005,25 @@ class CP_Trim {
 		foreach ( $analysis['groups'] as $g ) {
 			$groups[ $g['row'] . '|' . $g['group'] . '|' . $g['side'] ] = $g;
 		}
-		// Le groupe de suspentes le plus court est ramené à 0 : chaque étiquette montre l'écart
-		// par rapport à lui (les freins gardent leur écart à la cote usine, ils ont leur propre plage).
+		// La rangée la plus courte (moyenne de toutes ses suspentes mesurées) est ramenée à 0 :
+		// chaque étiquette montre l'écart du groupe par rapport à elle (les freins gardent leur
+		// écart à la cote usine, ils ont leur propre plage).
 		$shortest = static function ( $key ) use ( $analysis ) {
-			$min = null;
+			$rows = array();
 			foreach ( $analysis['groups'] as $g ) {
-				if ( 'K' !== $g['row'] && isset( $g[ $key ]['mean'] ) && null !== $g[ $key ]['mean'] ) {
-					$min = null === $min ? $g[ $key ]['mean'] : min( $min, $g[ $key ]['mean'] );
+				if ( 'K' === $g['row'] || empty( $g[ $key ]['measured'] ) || null === $g[ $key ]['mean'] ) {
+					continue;
 				}
+				if ( ! isset( $rows[ $g['row'] ] ) ) {
+					$rows[ $g['row'] ] = array( 0, 0 );
+				}
+				$rows[ $g['row'] ][0] += $g[ $key ]['mean'] * $g[ $key ]['measured'];
+				$rows[ $g['row'] ][1] += $g[ $key ]['measured'];
+			}
+			$min = null;
+			foreach ( $rows as $sum ) {
+				$mean = $sum[0] / $sum[1];
+				$min  = null === $min ? $mean : min( $min, $mean );
 			}
 			return null === $min ? 0 : $min;
 		};
