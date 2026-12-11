@@ -777,7 +777,7 @@ class CP_Trim {
 					echo esc_html(
 						sprintf(
 							/* translators: %s: tolérance */
-							__( 'Aile vue de dessus, bord d\'attaque en haut. Chaque étiquette donne l\'écart moyen du groupe de suspentes par rapport aux longueurs du constructeur (mm). Vert : dans la tolérance de ± %1$s mm (freins : %2$s à +%3$s mm) ; rouge : hors tolérance.', 'controle-parapente' ),
+							__( 'Aile vue de dessus, bord d\'attaque en haut. Sur chaque dessin, le groupe de suspentes le plus court est ramené à 0 : chaque étiquette donne, en mm, de combien le groupe est plus long que lui, pour bien voir la forme du calage (avants par rapport aux arrières). Vert : différence dans la tolérance de %1$s mm ; rouge : au-delà. Freins : écart à la cote du constructeur (plage %2$s à +%3$s mm).', 'controle-parapente' ),
 							self::length( self::tolerance( $trim ) ),
 							self::length( (float) CP_Settings::get( 'brake_min' ) ),
 							self::length( (float) CP_Settings::get( 'brake_max' ) )
@@ -1005,6 +1005,19 @@ class CP_Trim {
 		foreach ( $analysis['groups'] as $g ) {
 			$groups[ $g['row'] . '|' . $g['group'] . '|' . $g['side'] ] = $g;
 		}
+		// Le groupe de suspentes le plus court est ramené à 0 : chaque étiquette montre l'écart
+		// par rapport à lui (les freins gardent leur écart à la cote usine, ils ont leur propre plage).
+		$shortest = static function ( $key ) use ( $analysis ) {
+			$min = null;
+			foreach ( $analysis['groups'] as $g ) {
+				if ( 'K' !== $g['row'] && isset( $g[ $key ]['mean'] ) && null !== $g[ $key ]['mean'] ) {
+					$min = null === $min ? $g[ $key ]['mean'] : min( $min, $g[ $key ]['mean'] );
+				}
+			}
+			return null === $min ? 0 : $min;
+		};
+		$shift        = $shortest( $set );
+		$shift_before = $shortest( 'initial' );
 
 		$dots      = '';
 		$tags      = '';
@@ -1058,8 +1071,8 @@ class CP_Trim {
 						continue;
 					}
 					$g      = $groups[ $key ];
-					$value  = $g[ $set ]['mean'];
-					$before = 'result' === $set && $analysis['has_final'] ? $g['initial']['mean'] : null;
+					$value  = $g[ $set ]['mean'] - ( 'K' === $row ? 0 : $shift );
+					$before = 'result' === $set && $analysis['has_final'] && null !== $g['initial']['mean'] ? $g['initial']['mean'] - ( 'K' === $row ? 0 : $shift_before ) : null;
 					$show_b = null !== $before && abs( $before - $value ) >= 1;
 					$ok     = 'ok' === self::level( $value, $tol, $row );
 					list( $x, $y ) = $point( $dir * $u_mid, $row_pos[ $row ] );
