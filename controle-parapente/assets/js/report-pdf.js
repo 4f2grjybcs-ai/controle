@@ -17,7 +17,7 @@
 	var CONTENT_H = PAGE_H - MARGIN_TOP - MARGIN_BOTTOM;
 
 	// Blocs à ne jamais couper entre deux pages (mêmes règles que l'impression).
-	var ATOMIC = '.cp-head, .cp-hero, .cp-verdict-box, .cp-partial, .cp-note, .cp-cursor, .cp-state-basis, .cp-summary-card, .cp-metrics, ' +
+	var ATOMIC = '.cp-head, .cp-hero, .cp-verdict-box, .cp-partial, .cp-statement, .cp-trim-comment, .cp-mount-label, .cp-note, .cp-cursor, .cp-state-basis, .cp-summary-card, .cp-metrics, ' +
 		'.cp-cols > div, .cp-notdone, .cp-photos-report figure, .cp-wing-figure, .cp-wing-legend, .cp-foot, .cp-internal, tr, img, svg, p, li, dt, dd';
 	var KEEP_WITH_NEXT = 'h1, h2, h3, .cp-eyebrow, figcaption';
 
@@ -111,7 +111,7 @@
 
 	function filename() {
 		var ref = ( button.getAttribute( 'data-reference' ) || 'rapport' ).replace( /[^A-Za-z0-9_-]+/g, '-' );
-		return 'Rapport-' + ref + '.pdf';
+		return ( button.getAttribute( 'data-prefix' ) || 'Rapport' ) + '-' + ref + '.pdf';
 	}
 
 	function build() {

@@ -17,6 +17,7 @@ class CP_Controle {
 	const META_VERDICT   = '_cp_verdict';
 	const META_EMAIL     = '_cp_email';
 	const META_SERIAL    = '_cp_serial';
+	const META_KIND      = '_cp_kind';
 	const META_NEXT_DATE = '_cp_next_date';
 	const META_TOKEN     = '_cp_token';
 	const META_REMINDED  = '_cp_reminder_sent';
@@ -405,6 +406,8 @@ class CP_Controle {
 			'next_hours'        => '',
 			'trim'              => CP_Trim::defaults(),
 			'trim_adjusted'     => '',
+			'trim_comment'      => '',
+			'trim_notes'        => '',
 			'visual'            => array(),
 			'repairs'           => '',
 			'interp_visual'     => '',
@@ -413,7 +416,7 @@ class CP_Controle {
 			'global_state'      => '',
 			'comments'          => '',
 			'internal_notes'    => '',
-		);
+		) + CP_Reserve::defaults();
 	}
 
 	/**
@@ -474,6 +477,7 @@ class CP_Controle {
 		update_post_meta( $post_id, self::META_DATA, $meta );
 		update_post_meta( $post_id, self::META_EMAIL, strtolower( $data['email'] ) );
 		update_post_meta( $post_id, self::META_SERIAL, $data['serial'] );
+		update_post_meta( $post_id, self::META_KIND, isset( $data['kind'] ) ? $data['kind'] : 'aile' );
 
 		if ( isset( $data['status'] ) && array_key_exists( $data['status'], self::statuses() ) ) {
 			update_post_meta( $post_id, self::META_STATUS, $data['status'] );
@@ -559,6 +563,8 @@ class CP_Controle {
 		}
 		$d['global_state'] = isset( $raw['global_state'] ) && '' !== $raw['global_state'] && isset( self::state_labels()[ (int) $raw['global_state'] ] ) ? (string) (int) $raw['global_state'] : '';
 		$d['trim_adjusted']  = ! empty( $raw['trim_adjusted'] ) ? '1' : '';
+		$d['trim_comment']   = isset( $raw['trim_comment'] ) ? sanitize_textarea_field( $raw['trim_comment'] ) : '';
+		$d['trim_notes']     = isset( $raw['trim_notes'] ) ? sanitize_textarea_field( $raw['trim_notes'] ) : '';
 		$d['repairs']        = isset( $raw['repairs'] ) ? sanitize_textarea_field( $raw['repairs'] ) : '';
 		$d['comments']       = isset( $raw['comments'] ) ? sanitize_textarea_field( $raw['comments'] ) : '';
 		$d['internal_notes'] = isset( $raw['internal_notes'] ) ? sanitize_textarea_field( $raw['internal_notes'] ) : '';
@@ -605,6 +611,9 @@ class CP_Controle {
 				'comment' => $comment,
 			);
 		}
+
+		// Pliage de parachute de secours.
+		$d = array_merge( $d, CP_Reserve::sanitize( $raw ) );
 
 		return $d;
 	}

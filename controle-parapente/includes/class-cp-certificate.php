@@ -63,7 +63,7 @@ class CP_Certificate {
 		$d        = CP_Controle::get( $post_id );
 		$settings = CP_Settings::get();
 
-		include CP_DIR . 'templates/certificate.php';
+		include CP_DIR . ( CP_Reserve::is_reserve( $d ) ? 'templates/attestation-secours.php' : 'templates/certificate.php' );
 		exit;
 	}
 }

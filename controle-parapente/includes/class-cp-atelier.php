@@ -154,7 +154,7 @@ class CP_Atelier {
 		switch ( $action ) {
 			case 'create':
 				check_admin_referer( 'cp_atelier_create' );
-				$post_id = self::create();
+				$post_id = self::create( isset( $_POST['cp_kind'] ) && CP_Reserve::KIND === $_POST['cp_kind'] ? CP_Reserve::KIND : 'aile' );
 				wp_safe_redirect( self::url( array( 'fiche' => $post_id, 'msg' => 'created' ) ) . '#client' );
 				exit;
 
@@ -272,12 +272,12 @@ class CP_Atelier {
 	/**
 	 * Crée un contrôle vide : le numéro est attribué immédiatement par le système.
 	 */
-	private static function create() {
+	private static function create( $kind = 'aile' ) {
 		$post_id = wp_insert_post(
 			array(
 				'post_type'   => CP_Post_Type::POST_TYPE,
 				'post_status' => 'publish',
-				'post_title'  => __( 'Nouveau contrôle', 'controle-parapente' ),
+				'post_title'  => CP_Reserve::KIND === $kind ? __( 'Pliage de secours', 'controle-parapente' ) : __( 'Nouveau contrôle', 'controle-parapente' ),
 			),
 			true
 		);
@@ -288,6 +288,11 @@ class CP_Atelier {
 		$data['status']     = 'recue';
 		$data['check_date'] = current_time( 'Y-m-d' );
 		$data['technician'] = wp_get_current_user()->display_name;
+		$data['kind']       = $kind;
+		if ( CP_Reserve::KIND === $kind ) {
+			$data['equipment_type'] = 'secours';
+			$data['next_date']      = CP_Reserve::valid_until( $data['check_date'] );
+		}
 		CP_Controle::save( $post_id, $data );
 		CP_Admin::sync_title( $post_id );
 		return $post_id;
@@ -344,6 +349,7 @@ class CP_Atelier {
 				<a href="<?php echo esc_url( self::url() ); ?>" class="<?php echo 'list' === $view ? 'is-active' : ''; ?>"><?php esc_html_e( 'Contrôles', 'controle-parapente' ); ?></a>
 				<a href="<?php echo esc_url( self::url( array( 'vue' => 'qr' ) ) ); ?>" class="<?php echo 'qr' === $view ? 'is-active' : ''; ?>"><?php esc_html_e( 'QR dépôt', 'controle-parapente' ); ?></a>
 				<?php self::new_button(); ?>
+				<?php self::new_button( 'cp-btn', CP_Reserve::KIND ); ?>
 			</nav>
 			<div class="cp-top-user">
 				<span><?php echo esc_html( wp_get_current_user()->display_name ); ?></span>
@@ -372,12 +378,13 @@ class CP_Atelier {
 		<?php
 	}
 
-	private static function new_button( $class = 'cp-btn cp-btn--primary' ) {
+	private static function new_button( $class = 'cp-btn cp-btn--primary', $kind = 'aile' ) {
 		?>
 		<form method="post" action="<?php echo esc_url( self::url() ); ?>" class="cp-inline-form">
 			<?php wp_nonce_field( 'cp_atelier_create' ); ?>
 			<input type="hidden" name="cp_atelier_action" value="create" />
-			<button type="submit" class="<?php echo esc_attr( $class ); ?>">＋ <?php esc_html_e( 'Nouveau contrôle', 'controle-parapente' ); ?></button>
+			<input type="hidden" name="cp_kind" value="<?php echo esc_attr( $kind ); ?>" />
+			<button type="submit" class="<?php echo esc_attr( $class ); ?>">＋ <?php echo esc_html( CP_Reserve::KIND === $kind ? __( 'Pliage de secours', 'controle-parapente' ) : __( 'Nouveau contrôle', 'controle-parapente' ) ); ?></button>
 		</form>
 		<?php
 	}
@@ -451,6 +458,7 @@ class CP_Atelier {
 			'encours'  => array( __( 'À l\'atelier', 'controle-parapente' ), array( 'demande', 'recue', 'en_cours', 'attente' ) ),
 			'termines' => array( __( 'Terminés', 'controle-parapente' ), array( 'terminee' ) ),
 			'rendus'   => array( __( 'Rendus', 'controle-parapente' ), array( 'rendue' ) ),
+			'secours'  => array( __( 'Parachutes de secours', 'controle-parapente' ), array() ),
 			'tous'     => array( __( 'Tous', 'controle-parapente' ), array() ),
 		);
 		if ( ! isset( $filters[ $filter ] ) ) {
@@ -473,6 +481,11 @@ class CP_Atelier {
 				array( 'key' => CP_Controle::META_STATUS, 'value' => $filters[ $filter ][1], 'compare' => 'IN' ),
 			);
 		}
+		if ( 'secours' === $filter ) {
+			$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery
+				array( 'key' => CP_Controle::META_KIND, 'value' => CP_Reserve::KIND ),
+			);
+		}
 		$query = new WP_Query( $args );
 
 		$statuses = CP_Controle::statuses();
@@ -484,7 +497,10 @@ class CP_Atelier {
 				<h1><?php echo esc_html( sprintf( /* translators: %s: prénom */ __( 'Bonjour %s', 'controle-parapente' ), $user->first_name ? $user->first_name : $user->display_name ) ); ?></h1>
 				<p><?php esc_html_e( 'Un client vous apporte son matériel ? Créez un contrôle : le numéro est attribué automatiquement.', 'controle-parapente' ); ?></p>
 			</div>
-			<?php self::new_button( 'cp-btn cp-btn--primary cp-btn--big' ); ?>
+			<div class="cp-hello-actions">
+				<?php self::new_button( 'cp-btn cp-btn--primary cp-btn--big' ); ?>
+				<?php self::new_button( 'cp-btn cp-btn--big', CP_Reserve::KIND ); ?>
+			</div>
 		</section>
 
 		<?php
@@ -579,6 +595,7 @@ class CP_Atelier {
 							<td>
 								<a href="<?php echo esc_url( $link ); ?>"><strong><?php echo esc_html( $d['reference'] ); ?></strong></a>
 								<?php if ( get_post_meta( $p->ID, self::META_NEW, true ) ) : ?><span class="cp-new"><?php esc_html_e( 'Nouveau', 'controle-parapente' ); ?></span><?php endif; ?>
+								<?php if ( CP_Reserve::is_reserve( $d ) ) : ?><span class="cp-kind"><?php esc_html_e( 'Secours', 'controle-parapente' ); ?></span><?php endif; ?>
 								<?php if ( 'qr' === $d['source'] ) : ?><span class="cp-src" title="<?php esc_attr_e( 'Enregistrée par le client avec le QR code', 'controle-parapente' ); ?>">QR</span><?php endif; ?>
 							</td>
 							<td><?php echo esc_html( get_the_date( '', $p ) ); ?></td>
@@ -627,7 +644,16 @@ class CP_Atelier {
 			'nomail'   => array( 'warn', __( 'Rapport non envoyé : le contrôle doit être terminé et l\'e-mail du client renseigné.', 'controle-parapente' ) ),
 			'sendfail' => array( 'warn', __( 'L\'e-mail n\'a pas pu être envoyé (vérifiez la configuration e-mail du site).', 'controle-parapente' ) ),
 		);
-		$tabs     = array(
+		$reserve = CP_Reserve::is_reserve( $d );
+		if ( $reserve ) {
+			$messages['created'] = array( 'ok', sprintf( __( 'Pliage %s créé. Renseignez le client, le parachute et son montage.', 'controle-parapente' ), $d['reference'] ) );
+		}
+		$tabs     = $reserve ? array(
+			'client'  => __( 'Client & parachute', 'controle-parapente' ),
+			'pliage'  => __( 'Pliage', 'controle-parapente' ),
+			'photos'  => __( 'Photos', 'controle-parapente' ),
+			'rapport' => __( 'Attestation', 'controle-parapente' ),
+		) : array(
 			'client'     => __( 'Client & aile', 'controle-parapente' ),
 			'mesures'    => __( 'Atelier · mesures', 'controle-parapente' ),
 			'calage'     => __( 'Calage', 'controle-parapente' ),
@@ -669,6 +695,18 @@ class CP_Atelier {
 
 			<div class="cp-fiche-layout">
 				<div class="cp-fiche-main">
+					<?php if ( $reserve ) : ?>
+					<div class="cp-panel" data-panel="client">
+						<?php
+						self::card( __( 'Client', 'controle-parapente' ), array( 'CP_Admin', 'box_pilot' ), $post );
+						self::card( __( 'Parachute de secours', 'controle-parapente' ), array( 'CP_Reserve', 'box_parachute' ), $post );
+						self::card( __( 'Montage', 'controle-parapente' ), array( 'CP_Reserve', 'box_mount' ), $post );
+						?>
+					</div>
+					<div class="cp-panel" data-panel="pliage">
+						<?php self::card( __( 'Pliage et vérifications', 'controle-parapente' ), array( 'CP_Reserve', 'box_pack' ), $post ); ?>
+					</div>
+					<?php else : ?>
 					<div class="cp-panel" data-panel="client">
 						<?php
 						self::card( __( 'Client', 'controle-parapente' ), array( 'CP_Admin', 'box_pilot' ), $post );
@@ -687,15 +725,16 @@ class CP_Atelier {
 					<div class="cp-panel" data-panel="calage">
 						<?php self::card( __( 'Calage', 'controle-parapente' ), array( 'CP_Admin', 'box_trim' ), $post, 'cp-card--wide' ); ?>
 					</div>
-					<div class="cp-panel" data-panel="photos">
-						<?php self::card( __( 'Photos du contrôle', 'controle-parapente' ), array( 'CP_Photos', 'render_box' ), $post, 'cp-card--wide' ); ?>
-					</div>
 					<div class="cp-panel" data-panel="conclusion">
 						<?php self::card( __( 'Conclusions', 'controle-parapente' ), array( 'CP_Admin', 'box_conclusion' ), $post ); ?>
 					</div>
+					<?php endif; ?>
+					<div class="cp-panel" data-panel="photos">
+						<?php self::card( $reserve ? __( 'Photos du pliage', 'controle-parapente' ) : __( 'Photos du contrôle', 'controle-parapente' ), array( 'CP_Photos', 'render_box' ), $post, 'cp-card--wide' ); ?>
+					</div>
 					<div class="cp-panel" data-panel="rapport">
 						<section class="cp-card">
-							<h2><?php esc_html_e( 'Rapport à remettre au client', 'controle-parapente' ); ?></h2>
+							<h2><?php echo esc_html( $reserve ? __( 'Attestation de pliage à remettre au client', 'controle-parapente' ) : __( 'Rapport à remettre au client', 'controle-parapente' ) ); ?></h2>
 							<p class="cp-muted"><?php esc_html_e( 'Aperçu du rapport tel qu\'il est enregistré (mis à jour automatiquement). Il reste consultable à tout moment depuis la liste des contrôles.', 'controle-parapente' ); ?></p>
 							<div class="cp-report-actions">
 								<a class="cp-btn cp-btn--primary" target="_blank" rel="noopener" href="<?php echo esc_url( $report_admin . '&pdf=1' ); ?>"><?php esc_html_e( 'Télécharger le PDF', 'controle-parapente' ); ?></a>
@@ -716,7 +755,7 @@ class CP_Atelier {
 				</div>
 
 				<aside class="cp-fiche-side">
-					<?php self::card( __( 'Suivi', 'controle-parapente' ), array( 'CP_Admin', 'box_result' ), $post ); ?>
+					<?php self::card( __( 'Suivi', 'controle-parapente' ), $reserve ? array( 'CP_Reserve', 'box_follow' ) : array( 'CP_Admin', 'box_result' ), $post ); ?>
 				</aside>
 			</div>
 

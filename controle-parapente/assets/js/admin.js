@@ -218,16 +218,40 @@
 	// Date du prochain contrôle proposée automatiquement.
 	var checkDate = document.getElementById( 'cp-check_date' );
 	var nextDate = document.getElementById( 'cp-next_date' );
-	if ( checkDate && nextDate && cfg.validityMonths > 0 ) {
+	// Pliage de secours : validité propre (6 mois), recalculée à chaque changement de date de pliage.
+	var months = nextDate && nextDate.getAttribute( 'data-months' ) ? parseInt( nextDate.getAttribute( 'data-months' ), 10 ) : cfg.validityMonths;
+	var always = !! ( nextDate && nextDate.getAttribute( 'data-always' ) );
+	if ( checkDate && nextDate && months > 0 ) {
 		checkDate.addEventListener( 'change', function () {
-			if ( nextDate.value || ! checkDate.value ) {
+			if ( ( nextDate.value && ! always ) || ! checkDate.value ) {
 				return;
 			}
 			var parts = checkDate.value.split( '-' ).map( Number );
-			var d = new Date( Date.UTC( parts[ 0 ], parts[ 1 ] - 1 + cfg.validityMonths, parts[ 2 ] ) );
+			var d = new Date( Date.UTC( parts[ 0 ], parts[ 1 ] - 1 + months, parts[ 2 ] ) );
 			nextDate.value = d.toISOString().slice( 0, 10 );
 		} );
 	}
+	// Pliage de secours : champs sellette / container masqués pour un pliage simple ; tout « Conforme ».
+	document.querySelectorAll( 'input[name="cp[reserve_mount]"]' ).forEach( function ( radio ) {
+		radio.addEventListener( 'change', function () {
+			var box = document.querySelector( '.cp-container-fields' );
+			if ( box ) {
+				box.hidden = radio.value === 'simple' && radio.checked;
+			}
+		} );
+	} );
+	var reserveOk = document.querySelector( '.cp-reserve-all-ok' );
+	if ( reserveOk ) {
+		reserveOk.addEventListener( 'click', function () {
+			document.querySelectorAll( '.cp-reserve-state' ).forEach( function ( select ) {
+				if ( select.value === '' ) {
+					select.value = 'ok';
+				}
+			} );
+			reserveOk.closest( 'form' ) && reserveOk.closest( 'form' ).dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		} );
+	}
+
 	// Reprendre un client / une aile déjà venus : pré-remplit la fiche.
 	var search = document.getElementById( 'cp-previous-search' );
 	var results = document.querySelector( '.cp-previous-results' );

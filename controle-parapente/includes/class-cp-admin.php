@@ -82,6 +82,15 @@ class CP_Admin {
 
 	public static function meta_boxes( $post ) {
 		$pt = CP_Post_Type::POST_TYPE;
+		if ( $post instanceof WP_Post && CP_Reserve::is_reserve( CP_Controle::get( $post->ID ) ) ) {
+			add_meta_box( 'cp-result', __( 'Suivi du pliage', 'controle-parapente' ), array( 'CP_Reserve', 'box_follow' ), $pt, 'side', 'high' );
+			add_meta_box( 'cp-pilot', __( 'Client', 'controle-parapente' ), array( __CLASS__, 'box_pilot' ), $pt, 'normal', 'high' );
+			add_meta_box( 'cp-reserve', __( 'Parachute de secours', 'controle-parapente' ), array( 'CP_Reserve', 'box_parachute' ), $pt, 'normal', 'high' );
+			add_meta_box( 'cp-mount', __( 'Montage', 'controle-parapente' ), array( 'CP_Reserve', 'box_mount' ), $pt, 'normal', 'default' );
+			add_meta_box( 'cp-pack', __( 'Pliage et vérifications', 'controle-parapente' ), array( 'CP_Reserve', 'box_pack' ), $pt, 'normal', 'default' );
+			add_meta_box( 'cp-photos', __( 'Photos', 'controle-parapente' ), array( 'CP_Photos', 'render_box' ), $pt, 'normal', 'default' );
+			return;
+		}
 		add_meta_box( 'cp-result', __( 'Statut & résultat', 'controle-parapente' ), array( __CLASS__, 'box_result' ), $pt, 'side', 'high' );
 		add_meta_box( 'cp-pilot', __( 'Pilote / client', 'controle-parapente' ), array( __CLASS__, 'box_pilot' ), $pt, 'normal', 'high' );
 		add_meta_box( 'cp-equipment', __( 'Équipement', 'controle-parapente' ), array( __CLASS__, 'box_equipment' ), $pt, 'normal', 'high' );
@@ -393,7 +402,7 @@ class CP_Admin {
 
 	public static function box_trim( $post ) {
 		$d = self::data( $post );
-		CP_Trim::render_admin_box( $d['trim'], $d['trim_adjusted'] );
+		CP_Trim::render_admin_box( $d['trim'], $d['trim_adjusted'], $d['trim_comment'], $d['trim_notes'] );
 	}
 
 	public static function box_visual( $post ) {
@@ -558,9 +567,18 @@ class CP_Admin {
 		$stored               = CP_Controle::get( $post_id );
 		$data['form_answers'] = $stored['form_answers'];
 		$data['source']       = $stored['source'];
+		$data['kind']         = $stored['kind'];
+		// Pliage de secours : attestation valable N mois (réglage) à partir de la date de pliage.
+		if ( CP_Reserve::is_reserve( $data ) ) {
+			$data['equipment_type'] = 'secours';
+			if ( '' === $data['next_date'] && '' !== $data['check_date'] ) {
+				$data['next_date'] = CP_Reserve::valid_until( $data['check_date'] );
+			}
+			$data['next_hours'] = '';
+		}
 		$old_status = null === $old_status ? (string) get_post_meta( $post_id, CP_Controle::META_STATUS, true ) : (string) $old_status;
 
-		if ( '' === $data['next_date'] && '' !== $data['check_date'] && '' !== $data['verdict'] && 'non_navigable' !== $data['verdict'] ) {
+		if ( ! CP_Reserve::is_reserve( $data ) && '' === $data['next_date'] && '' !== $data['check_date'] && '' !== $data['verdict'] && 'non_navigable' !== $data['verdict'] ) {
 			$data['next_date'] = CP_Controle::suggested_next_date( $data['check_date'] );
 		}
 

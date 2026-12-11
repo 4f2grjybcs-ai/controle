@@ -549,7 +549,7 @@ class CP_Trim {
 	/* Saisie (admin et espace atelier)                                    */
 	/* ------------------------------------------------------------------ */
 
-	public static function render_admin_box( array $trim, $trim_adjusted ) {
+	public static function render_admin_box( array $trim, $trim_adjusted, $comment = '', $notes = '' ) {
 		$trim     = self::normalize( $trim );
 		$has_fact = (bool) array_filter( $trim['factory'], 'strlen' );
 		$colors   = array();
@@ -651,6 +651,16 @@ class CP_Trim {
 						<?php esc_html_e( 'Aile recalée pendant le contrôle', 'controle-parapente' ); ?>
 					</label>
 				</p>
+				<div class="cp-trim-notes">
+					<p class="cp-field cp-field--wide">
+						<label for="cp-trim_notes"><?php esc_html_e( 'Notes de travail (atelier uniquement)', 'controle-parapente' ); ?></label>
+						<textarea id="cp-trim_notes" name="cp[trim_notes]" rows="4" class="widefat" placeholder="<?php esc_attr_e( 'Ex. A3 raccourcie de 15 mm (boucle), B2 remplacée, contrôle après réglage…', 'controle-parapente' ); ?>"><?php echo esc_textarea( $notes ); ?></textarea>
+					</p>
+					<p class="cp-field cp-field--wide">
+						<label for="cp-trim_comment"><?php esc_html_e( 'Travail effectué sur le calage (figure sur le rapport, sous le dessin de l\'aile)', 'controle-parapente' ); ?></label>
+						<textarea id="cp-trim_comment" name="cp[trim_comment]" rows="3" class="widefat" placeholder="<?php esc_attr_e( 'Ex. Recalage des rangées A et B selon les cotes constructeur ; freins réglés à +20 mm.', 'controle-parapente' ); ?>"><?php echo esc_textarea( $comment ); ?></textarea>
+					</p>
+				</div>
 			</div>
 
 			<input type="hidden" name="cp[trim][data]" class="cp-trim-json" value="" />
@@ -700,7 +710,7 @@ class CP_Trim {
 	 * @param bool $detailed Infos atelier (élévateur, offset) dans l'en-tête.
 	 * @param bool $tables   Tableaux détaillés par groupe et par suspente (fiche atelier seulement).
 	 */
-	public static function render_certificate( array $trim, $trim_adjusted, $title = null, $detailed = true, $tables = null ) {
+	public static function render_certificate( array $trim, $trim_adjusted, $title = null, $detailed = true, $tables = null, $comment = '' ) {
 		$tables = null === $tables ? $detailed : $tables;
 		$trim     = self::normalize( $trim );
 		$analysis = self::analyze( $trim );
@@ -776,6 +786,12 @@ class CP_Trim {
 					?>
 				</p>
 			</div>
+			<?php if ( '' !== trim( (string) $comment ) ) : ?>
+				<div class="cp-trim-comment">
+					<h3><?php esc_html_e( 'Travail effectué sur le calage', 'controle-parapente' ); ?></h3>
+					<p><?php echo nl2br( esc_html( $comment ) ); ?></p>
+				</div>
+			<?php endif; ?>
 
 			<?php if ( $tables ) : ?>
 			<h3 class="cp-workshop-only"><?php esc_html_e( 'Détail atelier', 'controle-parapente' ); ?></h3>

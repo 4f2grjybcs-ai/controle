@@ -480,7 +480,7 @@ $level_text = static function ( $level, $bad = null, $warn = null ) {
 				<?php $not_done( 'G' ); ?>
 			</section>
 		<?php else : ?>
-			<?php CP_Trim::render_certificate( $d['trim'], $d['trim_adjusted'], $settings['title_geometric'], $is_admin, false ); ?>
+			<?php CP_Trim::render_certificate( $d['trim'], $d['trim_adjusted'], $settings['title_geometric'], $is_admin, false, $d['trim_comment'] ); ?>
 		<?php endif; ?>
 
 		<?php $report_photos = CP_Photos::for_report( $d ); ?>

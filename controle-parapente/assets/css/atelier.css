@@ -514,3 +514,11 @@ body[data-tab="calage"] .cp-fiche-side { position: static; order: 2; max-width: 
 .cp-bulk-status select { padding: 7px 10px; border: 1px solid var( --cp-line, #ecdfd0 ); border-radius: 10px; background: #fff; font: inherit; }
 .cp-bulk-notify { font-weight: 400; font-size: 13px; }
 .screen-reader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect( 0 0 0 0 ); }
+
+/* Parachute de secours */
+.cp-hello-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.cp-kind { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #e3ecf7; color: #2c5a8f; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.cp-mounts { display: grid; gap: 8px; margin-bottom: 12px; }
+.cp-mount { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var( --cp-line ); border-radius: 12px; cursor: pointer; }
+.cp-mount:has( input:checked ) { border-color: var( --cp-accent ); background: var( --cp-accent-soft, #fbeee6 ); font-weight: 600; }
+.cp-container-fields[hidden] { display: none; }

@@ -379,3 +379,13 @@ h3 { margin: 12px 0 6px; font-size: 12px; font-weight: 700; color: var( --cp-mut
 .cp-photos-report img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
 .cp-photos-report figcaption { margin-top: 4px; font-size: 11.5px; color: var( --cp-muted ); }
 @media ( max-width: 640px ) { .cp-photos-report { grid-template-columns: 1fr; } }
+
+/* Attestation de pliage de secours */
+.cp-mount-label { margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; background: var( --cp-accent-soft ); }
+.cp-statement { margin: 18px 0; padding: 14px 18px; border-left: 4px solid var( --cp-accent ); background: var( --cp-cream ); font-size: 13.5px; line-height: 1.6; break-inside: avoid; }
+.cp-statement p { margin: 0; }
+
+/* Calage : travail effectué (sous le dessin) */
+.cp-trim-comment { margin: 10px 0 4px; padding: 10px 14px; border-left: 4px solid var( --cp-accent ); background: var( --cp-cream ); border-radius: 0 10px 10px 0; break-inside: avoid; }
+.cp-trim-comment h3 { margin: 0 0 4px; }
+.cp-trim-comment p { margin: 0; }
