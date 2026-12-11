@@ -275,6 +275,10 @@
 	}
 	document.querySelectorAll( '.cp-bulk, .cp-delete-fiche' ).forEach( function ( f ) {
 		f.addEventListener( 'submit', function ( e ) {
+			// Seule la suppression demande une confirmation (pas le changement de statut).
+			if ( e.submitter && e.submitter.value === 'bulk_status' ) {
+				return;
+			}
 			if ( ! window.confirm( f.getAttribute( 'data-confirm' ) ) ) {
 				e.preventDefault();
 			}

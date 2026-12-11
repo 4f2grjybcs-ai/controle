@@ -503,6 +503,14 @@ body[data-tab="calage"] .cp-fiche-side { position: static; order: 2; max-width: 
 .cp-list tr.is-selected td { background: #fbe9e3; }
 .cp-bulk-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: #fbe9e3; font-weight: 600; }
 .cp-bulk-bar[hidden] { display: none; }
-.cp-atelier .cp-btn.cp-btn--danger { background: var( --cp-bad, #b4533c ); border-color: var( --cp-bad, #b4533c ); color: #fff; }
+.cp-atelier .cp-btn.cp-btn--danger { background: var( --cp-bad, #b4533c ); border-color: var( --cp-bad, #b4533c ); color: #fff !important; }
+.cp-atelier .cp-btn.cp-btn--danger:hover { background: #9a4330; }
 .cp-delete-fiche { margin: 24px 0 90px; text-align: center; }
 .cp-link-danger { border: 0; background: none; color: var( --cp-bad, #b4533c ); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
+
+/* Changement de statut groupé */
+.cp-bulk-bar { flex-wrap: wrap; }
+.cp-bulk-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.cp-bulk-status select { padding: 7px 10px; border: 1px solid var( --cp-line, #ecdfd0 ); border-radius: 10px; background: #fff; font: inherit; }
+.cp-bulk-notify { font-weight: 400; font-size: 13px; }
+.screen-reader-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect( 0 0 0 0 ); }

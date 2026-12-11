@@ -184,8 +184,32 @@ class CP_Atelier {
 				wp_safe_redirect( self::url( array( 'msg' => 'deleted', 'n' => 1 ) ) );
 				exit;
 
+			case 'bulk_status':
+				check_admin_referer( 'cp_bulk' );
+				$status = isset( $_POST['cp_status'] ) ? sanitize_key( wp_unslash( $_POST['cp_status'] ) ) : '';
+				$ids    = isset( $_POST['cp_ids'] ) && is_array( $_POST['cp_ids'] ) ? array_map( 'absint', $_POST['cp_ids'] ) : array();
+				$n      = 0;
+				if ( array_key_exists( $status, CP_Controle::statuses() ) ) {
+					foreach ( $ids as $id ) {
+						if ( ! $id || CP_Post_Type::POST_TYPE !== get_post_type( $id ) || ! current_user_can( 'edit_post', $id ) ) {
+							continue;
+						}
+						if ( get_post_meta( $id, CP_Controle::META_STATUS, true ) === $status ) {
+							continue;
+						}
+						update_post_meta( $id, CP_Controle::META_STATUS, $status );
+						delete_post_meta( $id, self::META_NEW );
+						if ( ! empty( $_POST['cp_notify'] ) ) {
+							CP_Emails::status_changed( $id );
+						}
+						++$n;
+					}
+				}
+				wp_safe_redirect( self::url( array( 'msg' => 'status', 'n' => $n, 'st' => $status, 'filtre' => 'tous' ) ) );
+				exit;
+
 			case 'bulk_delete':
-				check_admin_referer( 'cp_bulk_delete' );
+				check_admin_referer( 'cp_bulk' );
 				$ids = isset( $_POST['cp_ids'] ) && is_array( $_POST['cp_ids'] ) ? array_map( 'absint', $_POST['cp_ids'] ) : array();
 				$n   = 0;
 				foreach ( $ids as $id ) {
@@ -465,6 +489,19 @@ class CP_Atelier {
 
 		<?php
 		// phpcs:ignore WordPress.Security.NonceVerification
+		if ( isset( $_GET['msg'] ) && 'status' === $_GET['msg'] ) :
+			$n  = isset( $_GET['n'] ) ? absint( $_GET['n'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
+			$st = isset( $_GET['st'] ) ? sanitize_key( wp_unslash( $_GET['st'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+			?>
+			<div class="cp-toast cp-toast--ok" role="status">
+				<?php
+				/* translators: 1: nombre de contrôles, 2: statut */
+				echo esc_html( sprintf( _n( '%1$d contrôle passé au statut « %2$s ».', '%1$d contrôles passés au statut « %2$s ».', $n, 'controle-parapente' ), $n, isset( $statuses[ $st ] ) ? $statuses[ $st ] : '' ) );
+				?>
+			</div>
+		<?php endif; ?>
+		<?php
+		// phpcs:ignore WordPress.Security.NonceVerification
 		if ( isset( $_GET['msg'] ) && 'deleted' === $_GET['msg'] ) :
 			$n = isset( $_GET['n'] ) ? absint( $_GET['n'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
 			?>
@@ -504,11 +541,20 @@ class CP_Atelier {
 				<p class="cp-empty"><?php esc_html_e( 'Aucun contrôle ici pour le moment.', 'controle-parapente' ); ?></p>
 			<?php else : ?>
 				<form method="post" action="<?php echo esc_url( self::url() ); ?>" class="cp-bulk" data-confirm="<?php esc_attr_e( 'Mettre les contrôles sélectionnés à la corbeille ?', 'controle-parapente' ); ?>">
-				<?php wp_nonce_field( 'cp_bulk_delete' ); ?>
-				<input type="hidden" name="cp_atelier_action" value="bulk_delete" />
+				<?php wp_nonce_field( 'cp_bulk' ); ?>
 				<div class="cp-bulk-bar" hidden>
 					<span class="cp-bulk-count"></span>
-					<button type="submit" class="cp-btn cp-btn--danger"><?php esc_html_e( 'Supprimer la sélection', 'controle-parapente' ); ?></button>
+					<span class="cp-bulk-status">
+						<label for="cp-bulk-status" class="screen-reader-text"><?php esc_html_e( 'Nouveau statut', 'controle-parapente' ); ?></label>
+						<select id="cp-bulk-status" name="cp_status">
+							<?php foreach ( $statuses as $key => $label ) : ?>
+								<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $key, 'terminee' ); ?>><?php echo esc_html( $label ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<label class="cp-bulk-notify"><input type="checkbox" name="cp_notify" value="1" /> <?php esc_html_e( 'Prévenir les clients par e-mail', 'controle-parapente' ); ?></label>
+						<button type="submit" name="cp_atelier_action" value="bulk_status" class="cp-btn cp-btn--primary"><?php esc_html_e( 'Changer le statut', 'controle-parapente' ); ?></button>
+					</span>
+					<button type="submit" name="cp_atelier_action" value="bulk_delete" class="cp-btn cp-btn--danger"><?php esc_html_e( 'Supprimer la sélection', 'controle-parapente' ); ?></button>
 				</div>
 				<table class="cp-list">
 					<thead>
