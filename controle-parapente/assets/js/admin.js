@@ -247,7 +247,12 @@
 		if ( ! btn ) {
 			return;
 		}
-		var wrap = btn.closest( '.cp-catalog-wrap' );
+		var wrap = document.querySelector( '.cp-catalog-wrap' );
+		var pick = btn.getAttribute( 'data-pick' ) ? document.getElementById( 'cp-catalog-pick' ) : null;
+		if ( pick && ! pick.value ) {
+			pick.focus();
+			return;
+		}
 		var form = btn.closest( 'form' );
 		var nonce = form ? form.querySelector( '[name="cp_nonce"]' ) : null;
 		var token = form ? form.querySelector( '[name="cp_lock_token"]' ) : null;
@@ -262,6 +267,9 @@
 			body.append( 'nonce', nonce ? nonce.value : '' );
 			body.append( 'post_id', wrap.getAttribute( 'data-post' ) );
 			body.append( 'token', token ? token.value : '' );
+			if ( pick ) {
+				body.append( 'model_id', pick.value );
+			}
 			return fetch( wrap.getAttribute( 'data-ajax' ), { method: 'POST', body: body, credentials: 'same-origin' } )
 				.then( function ( r ) {
 					return r.json();

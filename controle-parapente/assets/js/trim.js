@@ -874,6 +874,21 @@
 			return;
 		}
 		var text = ( e.clipboardData || window.clipboardData ).getData( 'text' );
+		// Ligne de valeurs séparées par des espaces ou des points-virgules : une valeur par case, vers le bas.
+		// « 6 040 » (espace des milliers) reste un seul nombre : 1 ou 2 chiffres suivis d'un groupe de 3.
+		if ( ! /[\t\n]/.test( text.trim() ) && /^[\d\s.,;\-]+$/.test( text.trim() ) && /[\s;]/.test( text.trim() ) ) {
+			var tokens = text.trim().split( /[\s;]+/ );
+			var merged = [];
+			tokens.forEach( function ( t ) {
+				var prev = merged[ merged.length - 1 ];
+				if ( prev !== undefined && /^\d{1,2}$/.test( prev ) && /^\d{3}([.,]\d+)?$/.test( t ) ) {
+					merged[ merged.length - 1 ] = prev + t;
+				} else {
+					merged.push( t );
+				}
+			} );
+			text = merged.join( '\n' );
+		}
 		if ( ! /[\t\n]/.test( text.trim() ) ) {
 			return;
 		}

@@ -275,12 +275,40 @@ class CP_Catalog {
 	}
 
 	/**
-	 * Charge la structure, les cotes usine et l'élévateur du modèle dans la fiche (mesures conservées).
+	 * Menu « Choisir dans la base » de l'étape Mesures usine.
+	 */
+	public static function picker() {
+		$models = get_posts(
+			array(
+				'post_type'      => self::POST_TYPE,
+				'post_status'    => 'publish',
+				'posts_per_page' => 500,
+				'orderby'        => 'title',
+				'order'          => 'ASC',
+			)
+		);
+		if ( ! $models ) {
+			return '';
+		}
+		$html  = '<div class="cp-catalog-pick"><label for="cp-catalog-pick">' . esc_html__( 'Choisir dans la base de calage', 'controle-parapente' ) . '</label> ';
+		$html .= '<select id="cp-catalog-pick"><option value="">' . esc_html__( '— Modèle —', 'controle-parapente' ) . '</option>';
+		foreach ( $models as $model ) {
+			$entry = self::get( $model->ID );
+			$html .= '<option value="' . esc_attr( $model->ID ) . '">' . esc_html( self::label( $entry ) . ' (' . count( $entry['factory'] ) . ' cotes)' ) . '</option>';
+		}
+		$html .= '</select> <button type="button" class="cp-btn cp-catalog-btn" data-catalog="apply" data-pick="1">' . esc_html__( 'Charger', 'controle-parapente' ) . '</button></div>';
+		return $html;
+	}
+
+	/**
+	 * Charge la structure, les cotes usine et l'élévateur du modèle dans la fiche (mesures conservées) :
+	 * le modèle choisi dans le menu, sinon celui qui correspond à la marque / modèle / taille de la fiche.
 	 */
 	public static function ajax_apply() {
 		$post_id = self::ajax_post();
 		$d       = CP_Controle::get( $post_id );
-		$id      = self::find( $d['brand'], $d['model'], $d['size'] );
+		$picked  = isset( $_POST['model_id'] ) ? absint( $_POST['model_id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification -- vérifié dans ajax_post().
+		$id      = $picked && self::POST_TYPE === get_post_type( $picked ) ? $picked : self::find( $d['brand'], $d['model'], $d['size'] );
 		if ( ! $id ) {
 			wp_send_json_error( array( 'message' => __( 'Modèle introuvable dans la base.', 'controle-parapente' ) ), 404 );
 		}
@@ -292,6 +320,8 @@ class CP_Catalog {
 		$trim['riser_length'] = $entry['riser_length'];
 		$raw['trim']          = $trim;
 		update_post_meta( $post_id, CP_Controle::META_DATA, $raw );
+		// La page va se recharger : son verrou est libéré pour que la nouvelle page le reprenne aussitôt.
+		delete_post_meta( $post_id, CP_Lock::META );
 		wp_send_json_success();
 	}
 

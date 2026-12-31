@@ -536,3 +536,8 @@
 .cp-trim-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
 .cp-trim-notes textarea { width: 100%; }
 @media ( max-width: 900px ) { .cp-trim-notes { grid-template-columns: 1fr; } }
+
+/* Base de calage : choix d'un modèle (étape Mesures usine) */
+.cp-catalog-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid #ecdfd0; border-radius: 12px; background: #fdf6ef; }
+.cp-catalog-pick label { font-weight: 600; }
+.cp-catalog-pick select { min-width: 240px; padding: 6px 10px; border-radius: 10px; }
