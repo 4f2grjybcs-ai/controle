@@ -313,6 +313,12 @@ class CP_Atelier {
 				wp_safe_redirect( self::url( array( 'vue' => 'base', 'modele' => $id, 'msg' => 'saved' ) ) );
 				exit;
 
+			case 'catalog_store':
+				check_admin_referer( 'cp_catalog' );
+				$result = self::catalog_store();
+				wp_safe_redirect( self::url( array_filter( array( 'vue' => 'base', 'modele' => $result[1], 'msg' => $result[0] ) ) ) );
+				exit;
+
 			case 'catalog_delete':
 				check_admin_referer( 'cp_catalog' );
 				$id = isset( $_POST['cp_model_id'] ) ? absint( $_POST['cp_model_id'] ) : 0;
@@ -469,7 +475,7 @@ class CP_Atelier {
 		$settings = CP_Settings::get();
 		$logo     = CP_Settings::logo_url();
 
-		if ( 'fiche' === $view ) {
+		if ( 'fiche' === $view || 'base' === $view ) {
 			CP_Admin::enqueue_fiche_assets();
 		}
 		wp_enqueue_style( 'cp-atelier', CP_URL . 'assets/css/atelier.css', array(), cp_asset_ver( 'assets/css/atelier.css' ) );
@@ -873,11 +879,110 @@ class CP_Atelier {
 
 	/* ---------- Base de calage ---------- */
 
+	/**
+	 * Ajoute (tout le monde) ou modifie (gérant) un modèle depuis la page Base de calage.
+	 *
+	 * @return array [ message, id ]
+	 */
+	private static function catalog_store() {
+		// phpcs:disable WordPress.Security.NonceVerification,WordPress.Security.ValidatedSanitizedInput -- nonce vérifié par l'appelant, valeurs nettoyées ci-dessous.
+		$id    = isset( $_POST['cp_model_id'] ) ? absint( $_POST['cp_model_id'] ) : 0;
+		$brand = isset( $_POST['cp_brand'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_brand'] ) ) : '';
+		$model = isset( $_POST['cp_model'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_model'] ) ) : '';
+		$size  = isset( $_POST['cp_size'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_size'] ) ) : '';
+		$trim  = CP_Trim::sanitize( isset( $_POST['cp']['trim'] ) && is_array( $_POST['cp']['trim'] ) ? wp_unslash( $_POST['cp']['trim'] ) : array() );
+		$src   = isset( $_POST['cp_source'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_source'] ) ) : '';
+		// phpcs:enable
+		if ( ! current_user_can( 'edit_posts' ) || ( $id && ( ! CP_Team::is_manager() || CP_Catalog::POST_TYPE !== get_post_type( $id ) ) ) ) {
+			return array( 'denied', $id );
+		}
+		if ( '' === $brand || '' === $model ) {
+			return array( 'catfields', $id ? $id : 'new' );
+		}
+		$existing = CP_Catalog::find( $brand, $model, $size );
+		if ( $existing && $existing !== $id ) {
+			return array( 'catexists', $existing );
+		}
+		if ( ! $id ) {
+			$id = wp_insert_post(
+				array(
+					'post_type'   => CP_Catalog::POST_TYPE,
+					'post_status' => 'publish',
+					'post_title'  => trim( $brand . ' ' . $model . ' ' . $size ),
+				)
+			);
+			if ( ! $id || is_wp_error( $id ) ) {
+				return array( 'denied', 0 );
+			}
+		} else {
+			wp_update_post( array( 'ID' => $id, 'post_title' => trim( $brand . ' ' . $model . ' ' . $size ) ) );
+		}
+		$old = CP_Catalog::get( $id );
+		update_post_meta( $id, CP_Catalog::META_KEY, CP_Catalog::key( $brand, $model, $size ) );
+		update_post_meta(
+			$id,
+			CP_Catalog::META_DATA,
+			array(
+				'brand'        => $brand,
+				'model'        => $model,
+				'size'         => $size,
+				'structure'    => $trim['structure'],
+				'factory'      => $trim['factory'],
+				'riser_length' => $trim['riser_length'],
+				'source'       => $src,
+				'from_post'    => (int) $old['from_post'],
+				'user'         => $old['user'] ? (int) $old['user'] : get_current_user_id(),
+				'updated'      => time(),
+			)
+		);
+		return array( 'saved', $id );
+	}
+
+	/**
+	 * Éditeur d'un modèle : marque, modèle, taille, source, puis structure & couleurs et cotes usine.
+	 */
+	private static function catalog_editor( $id ) {
+		$entry = $id ? CP_Catalog::get( $id ) : CP_Catalog::get( 0 );
+		$trim  = CP_Trim::defaults();
+		if ( $id ) {
+			$trim['structure']    = $entry['structure'];
+			$trim['factory']      = $entry['factory'];
+			$trim['riser_length'] = $entry['riser_length'];
+		}
+		?>
+		<section class="cp-card cp-card--wide">
+			<a class="cp-back" href="<?php echo esc_url( self::url( array( 'vue' => 'base' ) ) ); ?>">← <?php esc_html_e( 'Base de calage', 'controle-parapente' ); ?></a>
+			<h1><?php echo esc_html( $id ? sprintf( __( 'Modifier %s', 'controle-parapente' ), CP_Catalog::label( $entry ) ) : __( 'Ajouter une voile à la base', 'controle-parapente' ) ); ?></h1>
+			<form method="post" action="<?php echo esc_url( self::url( array( 'vue' => 'base' ) ) ); ?>" class="cp-catalog-form">
+				<?php wp_nonce_field( 'cp_catalog' ); ?>
+				<input type="hidden" name="cp_model_id" value="<?php echo esc_attr( $id ); ?>" />
+				<div class="cp-grid">
+					<p class="cp-field"><label for="cp-cat-brand"><?php esc_html_e( 'Marque', 'controle-parapente' ); ?></label><input id="cp-cat-brand" name="cp_brand" value="<?php echo esc_attr( $entry['brand'] ); ?>" required class="widefat" /></p>
+					<p class="cp-field"><label for="cp-cat-model"><?php esc_html_e( 'Modèle', 'controle-parapente' ); ?></label><input id="cp-cat-model" name="cp_model" value="<?php echo esc_attr( $entry['model'] ); ?>" required class="widefat" /></p>
+					<p class="cp-field"><label for="cp-cat-size"><?php esc_html_e( 'Taille', 'controle-parapente' ); ?></label><input id="cp-cat-size" name="cp_size" value="<?php echo esc_attr( $entry['size'] ); ?>" class="widefat" /></p>
+					<p class="cp-field"><label for="cp-cat-source"><?php esc_html_e( 'Source (manuel, version…)', 'controle-parapente' ); ?></label><input id="cp-cat-source" name="cp_source" value="<?php echo esc_attr( $entry['source'] ); ?>" class="widefat" /></p>
+				</div>
+				<p class="cp-muted"><?php esc_html_e( '1. Structure & couleurs : les groupes de chaque rangée. 2. Mesures usine : l\'élévateur et les longueurs du manuel (vous pouvez coller une colonne depuis Excel ou une ligne de valeurs).', 'controle-parapente' ); ?></p>
+				<?php CP_Trim::render_admin_box( $trim, '', '', '', 'catalog' ); ?>
+				<p class="cp-catalog-save">
+					<button type="submit" name="cp_atelier_action" value="catalog_store" class="cp-btn cp-btn--primary"><?php echo esc_html( $id ? __( 'Enregistrer les modifications', 'controle-parapente' ) : __( 'Ajouter à la base', 'controle-parapente' ) ); ?></button>
+					<?php if ( $id ) : ?>
+						<button type="submit" name="cp_atelier_action" value="catalog_delete" class="cp-btn cp-btn--danger" formnovalidate onclick="return confirm('<?php echo esc_js( __( 'Supprimer ce modèle de la base ?', 'controle-parapente' ) ); ?>');"><?php esc_html_e( 'Supprimer de la base', 'controle-parapente' ); ?></button>
+					<?php endif; ?>
+				</p>
+			</form>
+		</section>
+		<?php
+	}
+
 	private static function view_base() {
 		self::notice(
 			array(
 				'saved'   => array( 'ok', __( 'Modèle enregistré.', 'controle-parapente' ) ),
-				'deleted' => array( 'ok', __( 'Modèle supprimé de la base.', 'controle-parapente' ) ),
+				'deleted'   => array( 'ok', __( 'Modèle supprimé de la base.', 'controle-parapente' ) ),
+				'catfields' => array( 'warn', __( 'Renseignez au moins la marque et le modèle.', 'controle-parapente' ) ),
+				'catexists' => array( 'warn', __( 'Ce modèle (même marque, modèle et taille) est déjà dans la base : le voici.', 'controle-parapente' ) ),
+				'denied'    => array( 'warn', __( 'Action impossible.', 'controle-parapente' ) ),
 			)
 		);
 		// phpcs:disable WordPress.Security.NonceVerification -- lecture.
@@ -885,6 +990,15 @@ class CP_Atelier {
 		$search = isset( $_GET['q'] ) ? sanitize_text_field( wp_unslash( $_GET['q'] ) ) : '';
 		// phpcs:enable
 		$manager = CP_Team::is_manager();
+		// phpcs:ignore WordPress.Security.NonceVerification
+		if ( isset( $_GET['modele'] ) && 'new' === $_GET['modele'] ) {
+			self::catalog_editor( 0 );
+			return;
+		}
+		if ( $id && $manager && CP_Catalog::POST_TYPE === get_post_type( $id ) ) {
+			self::catalog_editor( $id );
+			return;
+		}
 		if ( $id && CP_Catalog::POST_TYPE === get_post_type( $id ) ) {
 			$entry = CP_Catalog::get( $id );
 			$lines = CP_Trim::lines( $entry['structure'] );
@@ -964,6 +1078,7 @@ class CP_Atelier {
 				</form>
 			</div>
 			<p class="cp-muted"><?php esc_html_e( 'Les cotes usine d\'une aile s\'ajoutent automatiquement dès qu\'elles sont toutes saisies dans l\'onglet Calage. Pour une nouvelle aile du même modèle et de la même taille, l\'onglet Calage propose de les charger.', 'controle-parapente' ); ?></p>
+			<p><a class="cp-btn cp-btn--primary" href="<?php echo esc_url( self::url( array( 'vue' => 'base', 'modele' => 'new' ) ) ); ?>">＋ <?php esc_html_e( 'Ajouter une voile', 'controle-parapente' ); ?></a></p>
 			<?php if ( $models ) : ?>
 				<table class="cp-list">
 					<thead><tr>

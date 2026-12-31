@@ -549,7 +549,10 @@ class CP_Trim {
 	/* Saisie (admin et espace atelier)                                    */
 	/* ------------------------------------------------------------------ */
 
-	public static function render_admin_box( array $trim, $trim_adjusted, $comment = '', $notes = '' ) {
+	/**
+	 * @param string $mode '' (fiche) ou 'catalog' (base de calage : structure et cotes usine seulement).
+	 */
+	public static function render_admin_box( array $trim, $trim_adjusted, $comment = '', $notes = '', $mode = '' ) {
 		$trim     = self::normalize( $trim );
 		$has_fact = (bool) array_filter( $trim['factory'], 'strlen' );
 		$colors   = array();
@@ -571,7 +574,7 @@ class CP_Trim {
 			<?php
 		};
 		?>
-		<div class="cp-trim" data-tolerance="<?php echo esc_attr( self::tolerance( $trim ) ); ?>" data-brake-min="<?php echo esc_attr( CP_Settings::get( 'brake_min' ) ); ?>" data-brake-max="<?php echo esc_attr( CP_Settings::get( 'brake_max' ) ); ?>" data-offset-pct="<?php echo esc_attr( CP_Settings::get( 'offset_max_pct' ) ); ?>" data-step="<?php echo esc_attr( $has_fact ? 'feuille' : 'structure' ); ?>"
+		<div class="cp-trim<?php echo 'catalog' === $mode ? ' is-catalog' : ''; ?>" data-tolerance="<?php echo esc_attr( self::tolerance( $trim ) ); ?>" data-brake-min="<?php echo esc_attr( CP_Settings::get( 'brake_min' ) ); ?>" data-brake-max="<?php echo esc_attr( CP_Settings::get( 'brake_max' ) ); ?>" data-offset-pct="<?php echo esc_attr( CP_Settings::get( 'offset_max_pct' ) ); ?>" data-step="<?php echo esc_attr( $has_fact ? ( 'catalog' === $mode ? 'usine' : 'feuille' ) : 'structure' ); ?>"
 			data-preview-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>" data-preview-nonce="<?php echo esc_attr( wp_create_nonce( 'cp_wing_preview' ) ); ?>">
 
 			<nav class="cp-trim-steps" role="tablist">

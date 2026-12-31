@@ -541,3 +541,7 @@
 .cp-catalog-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid #ecdfd0; border-radius: 12px; background: #fdf6ef; }
 .cp-catalog-pick label { font-weight: 600; }
 .cp-catalog-pick select { min-width: 240px; padding: 6px 10px; border-radius: 10px; }
+
+/* Base de calage : éditeur d'un modèle (structure + cotes usine seulement) */
+.cp-trim.is-catalog [data-step="feuille"], .cp-trim.is-catalog [data-step-panel="feuille"], .cp-trim.is-catalog .cp-catalog-pick { display: none !important; }
+.cp-catalog-save { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
