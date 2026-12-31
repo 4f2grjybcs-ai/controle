@@ -402,6 +402,7 @@ class CP_Admin {
 
 	public static function box_trim( $post ) {
 		$d = self::data( $post );
+		echo '<div class="cp-catalog-wrap" data-post="' . esc_attr( $post->ID ) . '" data-ajax="' . esc_url( admin_url( 'admin-ajax.php' ) ) . '">' . CP_Catalog::banner( $post->ID ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- échappé dans banner().
 		CP_Trim::render_admin_box( $d['trim'], $d['trim_adjusted'], $d['trim_comment'], $d['trim_notes'] );
 	}
 
@@ -576,7 +577,9 @@ class CP_Admin {
 			}
 			$data['next_hours'] = '';
 		}
-		$old_status = null === $old_status ? (string) get_post_meta( $post_id, CP_Controle::META_STATUS, true ) : (string) $old_status;
+		$old_status    = null === $old_status ? (string) get_post_meta( $post_id, CP_Controle::META_STATUS, true ) : (string) $old_status;
+		$stored_status = (string) get_post_meta( $post_id, CP_Controle::META_STATUS, true );
+		$data['status'] = CP_Team::filter_status( $data['status'], $stored_status );
 
 		if ( ! CP_Reserve::is_reserve( $data ) && '' === $data['next_date'] && '' !== $data['check_date'] && '' !== $data['verdict'] && 'non_navigable' !== $data['verdict'] ) {
 			$data['next_date'] = CP_Controle::suggested_next_date( $data['check_date'] );
@@ -589,8 +592,13 @@ class CP_Admin {
 
 		CP_Controle::save( $post_id, $data );
 		self::sync_title( $post_id );
+		CP_Catalog::sync( $post_id );
 
-		if ( $old_status && $old_status !== $data['status'] && $notify ) {
+		// Contrôle terminé par un contrôleur : le gérant est prévenu qu'il doit le valider.
+		if ( 'a_valider' === $data['status'] && 'a_valider' !== $stored_status ) {
+			CP_Emails::to_validate( $post_id );
+		}
+		if ( $old_status && $old_status !== $data['status'] && $notify && 'a_valider' !== $data['status'] ) {
 			CP_Emails::status_changed( $post_id );
 		}
 	}

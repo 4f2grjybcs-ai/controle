@@ -5,7 +5,7 @@
 	// Liste : toute la ligne est cliquable.
 	document.querySelectorAll( '.cp-list tr[data-href]' ).forEach( function ( tr ) {
 		tr.addEventListener( 'click', function ( e ) {
-			if ( e.target.closest( 'a, input, label, .cp-col-check' ) ) {
+			if ( e.target.closest( 'a, input, label, button, select, .cp-col-check' ) ) {
 				return;
 			}
 			window.location.href = tr.getAttribute( 'data-href' );
@@ -136,6 +136,10 @@
 					if ( nonce && data.nonce ) {
 						nonce.value = data.nonce;
 					}
+					var catalogWrap = document.querySelector( '.cp-catalog-wrap' );
+					if ( catalogWrap && typeof data.catalog === 'string' && catalogWrap.innerHTML !== data.catalog ) {
+						catalogWrap.innerHTML = data.catalog;
+					}
 					setField( 'next_date', data.next_date );
 					setField( 'next_hours', data.next_hours );
 					var pill = document.querySelector( '.cp-fiche-title .cp-pill' );
@@ -202,6 +206,25 @@
 			dirty = true;
 			save();
 		} );
+
+		// Enregistrer tout de suite et attendre la fin (utilisé avant une action sur la fiche côté serveur).
+		window.cpSaveNow = function () {
+			if ( readOnly ) {
+				return Promise.resolve();
+			}
+			dirty = true;
+			save();
+			return new Promise( function ( resolve ) {
+				var waited = 0;
+				var check = setInterval( function () {
+					waited += 200;
+					if ( ( ! saving && ! dirty ) || waited > 15000 ) {
+						clearInterval( check );
+						resolve();
+					}
+				}, 200 );
+			} );
+		};
 
 		// Ctrl/Cmd + S : enregistrer tout de suite.
 		document.addEventListener( 'keydown', function ( e ) {
@@ -276,7 +299,21 @@
 				info.textContent = 'Lecture seule';
 			}
 		};
-		if ( form.getAttribute( 'data-lock-owner' ) !== '1' ) {
+		// Fiche d'un autre contrôleur : consultation seule, sans verrou.
+		var viewOnly = form.getAttribute( 'data-readonly' );
+		if ( viewOnly ) {
+			readOnly = true;
+			setInert( true );
+			if ( banner ) {
+				bannerText.textContent = viewOnly;
+				takeBtn.hidden = true;
+				banner.hidden = false;
+				banner.classList.add( 'is-view' );
+			}
+			if ( info ) {
+				info.textContent = 'Consultation seule';
+			}
+		} else if ( form.getAttribute( 'data-lock-owner' ) !== '1' ) {
 			goReadOnly( form.getAttribute( 'data-lock-by' ), form.getAttribute( 'data-lock-since' ), false );
 		}
 		// Le poste qui modifie renouvelle son verrou ; un poste en lecture seule regarde s'il est libéré.
@@ -298,7 +335,9 @@
 				} )
 				.catch( function () {} );
 		};
-		setInterval( ping, 30000 );
+		if ( ! viewOnly ) {
+			setInterval( ping, 30000 );
+		}
 		if ( takeBtn ) {
 			takeBtn.addEventListener( 'click', function () {
 				takeBtn.disabled = true;
@@ -309,7 +348,7 @@
 			} );
 		}
 		window.addEventListener( 'pagehide', function () {
-			if ( ! readOnly && navigator.sendBeacon ) {
+			if ( ! readOnly && ! viewOnly && navigator.sendBeacon ) {
 				navigator.sendBeacon( form.getAttribute( 'data-ajax' ), lockCall( 'cp_lock_release' ) );
 			}
 		} );
@@ -369,8 +408,8 @@
 	}
 	document.querySelectorAll( '.cp-bulk, .cp-delete-fiche' ).forEach( function ( f ) {
 		f.addEventListener( 'submit', function ( e ) {
-			// Seule la suppression demande une confirmation (pas le changement de statut).
-			if ( e.submitter && e.submitter.value === 'bulk_status' ) {
+			// Seule la suppression demande une confirmation.
+			if ( f.classList.contains( 'cp-bulk' ) && ! ( e.submitter && e.submitter.value === 'bulk_delete' ) ) {
 				return;
 			}
 			if ( ! window.confirm( f.getAttribute( 'data-confirm' ) ) ) {

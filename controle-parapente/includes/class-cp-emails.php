@@ -147,6 +147,20 @@ class CP_Emails {
 	 *
 	 * @return bool
 	 */
+	/**
+	 * Prévient le gérant qu'un contrôle attend sa validation.
+	 */
+	public static function to_validate( $post_id ) {
+		$d    = CP_Controle::get( $post_id );
+		$body = sprintf( __( '%1$s a terminé le contrôle %2$s : il attend votre validation avant l\'envoi au client.', 'controle-parapente' ), CP_Team::name( (int) get_post_field( 'post_author', $post_id ) ), $d['reference'] ) . "\n\n";
+		$body .= self::summary( $d ) . "\n\n" . CP_Atelier::url( array( 'fiche' => $post_id ) ) . '#rapport';
+		return self::send(
+			CP_Settings::get( 'notify_email' ),
+			sprintf( __( '[Contrôle] À valider : %1$s — %2$s', 'controle-parapente' ), $d['reference'], CP_Controle::equipment_label( $d ) ),
+			$body
+		);
+	}
+
 	public static function report( $post_id ) {
 		return self::send_template( $post_id, 'report' );
 	}

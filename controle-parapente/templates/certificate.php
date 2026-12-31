@@ -515,7 +515,7 @@ $level_text = static function ( $level, $bad = null, $warn = null ) {
 		<footer class="cp-foot">
 			<?php
 			$signed    = '1' === $d['sign_report'];
-			$signature = $signed ? (string) $settings['signature_image'] : '';
+			$signature = $signed ? CP_Team::signature_for( $post_id ) : '';
 			$stamp     = $signed ? CP_Settings::stamp_svg( $d['check_date'] ? date_i18n( 'd/m/Y', strtotime( $d['check_date'] ) ) : '' ) : '';
 			?>
 			<div class="cp-signature<?php echo $signature || $stamp ? ' is-signed' : ''; ?>">

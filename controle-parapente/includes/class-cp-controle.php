@@ -28,6 +28,7 @@ class CP_Controle {
 			'recue'    => __( 'Aile réceptionnée', 'controle-parapente' ),
 			'en_cours' => __( 'Contrôle en cours', 'controle-parapente' ),
 			'attente'  => __( 'En attente (pièces / accord client)', 'controle-parapente' ),
+			'a_valider' => __( 'À valider par le gérant', 'controle-parapente' ),
 			'terminee' => __( 'Contrôle terminé', 'controle-parapente' ),
 			'rendue'   => __( 'Aile rendue au client', 'controle-parapente' ),
 			'annulee'  => __( 'Annulée', 'controle-parapente' ),

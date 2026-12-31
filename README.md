@@ -23,6 +23,15 @@ demandes en ligne, fiche de contrôle technique, certificat imprimable, suivi cl
 
 **Télécharger le PDF** : le bouton du rapport (et de l'onglet *Rapport client* de l'atelier) crée directement un fichier PDF A4 « Rapport-CP-…pdf », sans l'adresse web ni la date que le navigateur ajoute à l'impression ; les blocs ne sont jamais coupés entre deux pages et chaque page porte la référence et son numéro. Bibliothèques incluses dans le plugin (jsPDF, html2canvas-pro, licence MIT), aucun service externe.
 
+**Équipe** (menu *Équipe*, réservé au gérant) : créez un compte **Contrôleur** (nom, identifiant, e-mail, mot de passe), changez son mot de passe, réattribuez ses fiches en cours, désactivez-le quand il part (il ne peut plus se connecter).
+- Un contrôleur crée ses contrôles et ses pliages, **modifie seulement les fiches qui lui sont attribuées** et **consulte les autres en lecture seule** (rapports compris). Il ne supprime rien et n'a accès ni aux réglages ni à l'équipe.
+- **Attribution** : le gérant attribue une fiche (menu « Contrôleur » de la fiche, ou « Attribuer » sur une sélection dans la liste) ; les fiches non attribuées (dépôts QR, demandes en ligne) apparaissent dans « À attribuer », où chacun peut cliquer sur **« Je prends »**.
+- **Validation** : quand un contrôleur passe un contrôle en « terminé », il devient **« À valider »** et le gérant reçoit un e-mail ; dans la fiche, le gérant choisit « Valider et envoyer au client », « Valider sans envoyer » ou « Renvoyer en cours ».
+- **Signature personnelle** : chacun dessine la sienne dans *Mon profil* (clic sur son nom en haut) ; elle figure sur les rapports et attestations de ses fiches, avec le tampon de l'atelier.
+- Liste : filtres « Mes fiches », « À attribuer », « À valider », colonne et filtre « Contrôleur ».
+
+**Base de calage** (menu *Base de calage*) : la structure du suspentage, les cotes usine et l'élévateur de chaque **marque + modèle + taille**. Un modèle s'ajoute automatiquement dès que toutes les cotes usine d'une aile sont saisies (ou avec « Ajouter à la base »). Pour une nouvelle aile du même modèle, l'onglet Calage propose **« Charger la structure et les cotes usine »** ; si les cotes d'une fiche diffèrent de la base, il le signale. Tout le monde enrichit la base ; seul le gérant corrige ou supprime un modèle.
+
 **Travail sur plusieurs postes** : une fiche ne se modifie que sur un poste à la fois. Si elle est déjà ouverte ailleurs, un bandeau indique « Fiche ouverte sur un autre poste par … depuis … » et la fiche s'affiche en lecture seule ; « Prendre la main » recharge la fiche avec les dernières données et passe l'autre poste en lecture seule (ses modifications non enregistrées ne peuvent plus écraser la fiche). Le verrou se libère à la fermeture de la fiche, ou après 90 s sans nouvelles du poste.
 
 **Dates et langue** : toutes les dates s'affichent au format jour/mois/année (24/09/2026) ou « 24 septembre 2026 », au choix dans *Réglages → Atelier*, quelle que soit la langue de WordPress ; les pages de l'atelier, des rapports et des attestations sont déclarées en français.

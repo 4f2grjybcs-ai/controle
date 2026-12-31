@@ -241,6 +241,47 @@
 		} );
 	} );
 
+	// Base de calage : charger les cotes usine d'un modèle connu, ou y ajouter / mettre à jour celles de la fiche.
+	document.addEventListener( 'click', function ( e ) {
+		var btn = e.target.closest( '.cp-catalog-btn' );
+		if ( ! btn ) {
+			return;
+		}
+		var wrap = btn.closest( '.cp-catalog-wrap' );
+		var form = btn.closest( 'form' );
+		var nonce = form ? form.querySelector( '[name="cp_nonce"]' ) : null;
+		var token = form ? form.querySelector( '[name="cp_lock_token"]' ) : null;
+		var action = btn.getAttribute( 'data-catalog' );
+		if ( action === 'apply' && ! window.confirm( 'Remplacer la structure et les cotes usine de cette fiche par celles de la base ? Les mesures déjà saisies sont conservées.' ) ) {
+			return;
+		}
+		btn.disabled = true;
+		var run = function () {
+			var body = new FormData();
+			body.append( 'action', action === 'apply' ? 'cp_catalog_apply' : 'cp_catalog_save' );
+			body.append( 'nonce', nonce ? nonce.value : '' );
+			body.append( 'post_id', wrap.getAttribute( 'data-post' ) );
+			body.append( 'token', token ? token.value : '' );
+			return fetch( wrap.getAttribute( 'data-ajax' ), { method: 'POST', body: body, credentials: 'same-origin' } )
+				.then( function ( r ) {
+					return r.json();
+				} )
+				.then( function ( json ) {
+					if ( ! json || ! json.success ) {
+						window.alert( json && json.data && json.data.message ? json.data.message : 'Action impossible.' );
+						btn.disabled = false;
+						return;
+					}
+					if ( action === 'apply' ) {
+						window.location.reload();
+					} else if ( json.data && json.data.banner ) {
+						wrap.innerHTML = json.data.banner;
+					}
+				} );
+		};
+		( window.cpSaveNow ? window.cpSaveNow() : Promise.resolve() ).then( run );
+	} );
+
 	// Reprendre un client / une aile déjà venus : pré-remplit la fiche.
 	var search = document.getElementById( 'cp-previous-search' );
 	var results = document.querySelector( '.cp-previous-results' );

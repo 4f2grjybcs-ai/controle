@@ -132,11 +132,20 @@ class CP_Atelier {
 
 		// phpcs:ignore WordPress.Security.NonceVerification
 		$fiche = isset( $_GET['fiche'] ) ? absint( $_GET['fiche'] ) : 0;
-		if ( $fiche && CP_Post_Type::POST_TYPE === get_post_type( $fiche ) && current_user_can( 'edit_post', $fiche ) ) {
-			delete_post_meta( $fiche, self::META_NEW );
+		$vue = isset( $_GET['vue'] ) ? sanitize_key( wp_unslash( $_GET['vue'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		if ( $fiche && CP_Team::can_view( $fiche ) ) {
+			if ( current_user_can( 'edit_post', $fiche ) ) {
+				delete_post_meta( $fiche, self::META_NEW );
+			}
 			self::render_shell( 'fiche', $fiche );
-		} elseif ( isset( $_GET['vue'] ) && 'qr' === $_GET['vue'] ) { // phpcs:ignore WordPress.Security.NonceVerification
+		} elseif ( 'qr' === $vue ) {
 			self::render_shell( 'qr' );
+		} elseif ( 'equipe' === $vue && CP_Team::is_manager() ) {
+			self::render_shell( 'equipe' );
+		} elseif ( 'profil' === $vue ) {
+			self::render_shell( 'profil' );
+		} elseif ( 'base' === $vue ) {
+			self::render_shell( 'base' );
 		} else {
 			self::render_shell( 'list' );
 		}
@@ -150,6 +159,11 @@ class CP_Atelier {
 	private static function handle_action( $action ) {
 		// phpcs:disable WordPress.Security.NonceVerification -- nonces vérifiés ci-dessous.
 		$post_id = isset( $_POST['cp_post_id'] ) ? absint( $_POST['cp_post_id'] ) : 0;
+		// Bouton « Je prends » de la liste.
+		if ( ! empty( $_POST['cp_take_id'] ) ) {
+			$action  = 'take';
+			$post_id = absint( $_POST['cp_take_id'] );
+		}
 
 		switch ( $action ) {
 			case 'create':
@@ -188,6 +202,126 @@ class CP_Atelier {
 				wp_safe_redirect( self::url( array( 'msg' => 'deleted', 'n' => 1 ) ) );
 				exit;
 
+			case 'take':
+				// « Je prends » : une aile non attribuée (dépôt QR, demande en ligne) revient à la personne connectée.
+				check_admin_referer( 'cp_take', 'cp_take_nonce' );
+				if ( $post_id && CP_Post_Type::POST_TYPE === get_post_type( $post_id ) && current_user_can( 'edit_posts' ) && ! (int) get_post_field( 'post_author', $post_id ) ) {
+					CP_Team::assign( $post_id, get_current_user_id() );
+				}
+				wp_safe_redirect( self::url( array( 'fiche' => $post_id ) ) . '#client' );
+				exit;
+
+			case 'assign':
+				check_admin_referer( 'cp_assign_' . $post_id );
+				if ( CP_Team::is_manager() && $post_id && CP_Post_Type::POST_TYPE === get_post_type( $post_id ) ) {
+					CP_Team::assign( $post_id, isset( $_POST['cp_user'] ) ? absint( $_POST['cp_user'] ) : 0 );
+				}
+				wp_safe_redirect( self::url( array( 'fiche' => $post_id, 'msg' => 'assigned' ) ) );
+				exit;
+
+			case 'validate':
+				// Validation du gérant : le contrôle passe « terminé », avec ou sans envoi du rapport au client.
+				check_admin_referer( 'cp_validate_' . $post_id );
+				self::check_post( $post_id );
+				if ( ! CP_Team::is_manager() ) {
+					wp_die( esc_html__( 'Accès refusé.', 'controle-parapente' ), 403 );
+				}
+				$todo = isset( $_POST['cp_validate'] ) ? sanitize_key( wp_unslash( $_POST['cp_validate'] ) ) : '';
+				if ( 'reject' === $todo ) {
+					update_post_meta( $post_id, CP_Controle::META_STATUS, 'en_cours' );
+					wp_safe_redirect( self::url( array( 'fiche' => $post_id, 'msg' => 'rejected' ) ) );
+					exit;
+				}
+				update_post_meta( $post_id, CP_Controle::META_STATUS, 'terminee' );
+				$msg = 'validated';
+				if ( 'send' === $todo ) {
+					$d   = CP_Controle::get( $post_id );
+					$msg = is_email( $d['email'] ) ? ( CP_Emails::report( $post_id ) ? 'sent' : 'sendfail' ) : 'nomail';
+				}
+				wp_safe_redirect( self::url( array( 'fiche' => $post_id, 'msg' => $msg ) ) . '#rapport' );
+				exit;
+
+			case 'bulk_assign':
+				check_admin_referer( 'cp_bulk' );
+				$user = isset( $_POST['cp_user'] ) ? absint( $_POST['cp_user'] ) : 0;
+				$ids  = isset( $_POST['cp_ids'] ) && is_array( $_POST['cp_ids'] ) ? array_map( 'absint', $_POST['cp_ids'] ) : array();
+				$n    = 0;
+				if ( CP_Team::is_manager() ) {
+					foreach ( $ids as $id ) {
+						if ( $id && CP_Post_Type::POST_TYPE === get_post_type( $id ) ) {
+							CP_Team::assign( $id, $user );
+							++$n;
+						}
+					}
+				}
+				wp_safe_redirect( self::url( array( 'msg' => 'assigned', 'n' => $n, 'filtre' => 'tous' ) ) );
+				exit;
+
+			case 'team_add':
+				check_admin_referer( 'cp_team' );
+				$msg = self::team_add();
+				wp_safe_redirect( self::url( array( 'vue' => 'equipe', 'msg' => $msg ) ) );
+				exit;
+
+			case 'team_update':
+				check_admin_referer( 'cp_team' );
+				$msg = self::team_update();
+				wp_safe_redirect( self::url( array( 'vue' => 'equipe', 'msg' => $msg ) ) );
+				exit;
+
+			case 'profile_save':
+				check_admin_referer( 'cp_profile' );
+				$user_id = get_current_user_id();
+				$name    = isset( $_POST['cp_display_name'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_display_name'] ) ) : '';
+				if ( '' !== $name ) {
+					wp_update_user( array( 'ID' => $user_id, 'display_name' => $name ) );
+				}
+				$sig = CP_Team::sanitize_signature( isset( $_POST['cp_signature'] ) ? wp_unslash( $_POST['cp_signature'] ) : '' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- vérifiée par sanitize_signature().
+				if ( null !== $sig ) {
+					update_user_meta( $user_id, CP_Team::META_SIGNATURE, $sig );
+				}
+				$pass = isset( $_POST['cp_password'] ) ? (string) wp_unslash( $_POST['cp_password'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- mot de passe, non modifié.
+				if ( '' !== $pass ) {
+					if ( strlen( $pass ) < 8 ) {
+						wp_safe_redirect( self::url( array( 'vue' => 'profil', 'msg' => 'shortpass' ) ) );
+						exit;
+					}
+					wp_set_password( $pass, $user_id );
+					wp_set_auth_cookie( $user_id );
+				}
+				wp_safe_redirect( self::url( array( 'vue' => 'profil', 'msg' => 'saved' ) ) );
+				exit;
+
+			case 'catalog_edit':
+				check_admin_referer( 'cp_catalog' );
+				$id = isset( $_POST['cp_model_id'] ) ? absint( $_POST['cp_model_id'] ) : 0;
+				if ( CP_Team::is_manager() && $id && CP_Catalog::POST_TYPE === get_post_type( $id ) ) {
+					$entry = CP_Catalog::get( $id );
+					$raw   = isset( $_POST['cp_factory'] ) && is_array( $_POST['cp_factory'] ) ? wp_unslash( $_POST['cp_factory'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- nettoyé ci-dessous.
+					$entry['factory'] = array();
+					foreach ( CP_Trim::lines( $entry['structure'] ) as $line ) {
+						$value = isset( $raw[ $line['id'] ] ) ? CP_Trim::num( $raw[ $line['id'] ] ) : '';
+						if ( '' !== $value ) {
+							$entry['factory'][ $line['id'] ] = $value;
+						}
+					}
+					$entry['riser_length'] = isset( $_POST['cp_riser'] ) ? CP_Trim::num( wp_unslash( $_POST['cp_riser'] ) ) : $entry['riser_length']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- nettoyé par num().
+					$entry['source']       = isset( $_POST['cp_source'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_source'] ) ) : $entry['source'];
+					$entry['updated']      = time();
+					update_post_meta( $id, CP_Catalog::META_DATA, $entry );
+				}
+				wp_safe_redirect( self::url( array( 'vue' => 'base', 'modele' => $id, 'msg' => 'saved' ) ) );
+				exit;
+
+			case 'catalog_delete':
+				check_admin_referer( 'cp_catalog' );
+				$id = isset( $_POST['cp_model_id'] ) ? absint( $_POST['cp_model_id'] ) : 0;
+				if ( CP_Team::is_manager() && $id && CP_Catalog::POST_TYPE === get_post_type( $id ) ) {
+					wp_delete_post( $id, true );
+				}
+				wp_safe_redirect( self::url( array( 'vue' => 'base', 'msg' => 'deleted' ) ) );
+				exit;
+
 			case 'bulk_status':
 				check_admin_referer( 'cp_bulk' );
 				$status = isset( $_POST['cp_status'] ) ? sanitize_key( wp_unslash( $_POST['cp_status'] ) ) : '';
@@ -201,12 +335,21 @@ class CP_Atelier {
 						if ( get_post_meta( $id, CP_Controle::META_STATUS, true ) === $status ) {
 							continue;
 						}
-						update_post_meta( $id, CP_Controle::META_STATUS, $status );
+						$stored = (string) get_post_meta( $id, CP_Controle::META_STATUS, true );
+						$new    = CP_Team::filter_status( $status, $stored );
+						if ( $new === $stored ) {
+							continue;
+						}
+						update_post_meta( $id, CP_Controle::META_STATUS, $new );
 						delete_post_meta( $id, self::META_NEW );
-						if ( ! empty( $_POST['cp_notify'] ) ) {
+						++$n;
+						if ( 'a_valider' === $new ) {
+							// Contrôleur : le gérant valide avant que le client soit prévenu.
+							CP_Emails::to_validate( $id );
+							$status = 'a_valider';
+						} elseif ( ! empty( $_POST['cp_notify'] ) ) {
 							CP_Emails::status_changed( $id );
 						}
-						++$n;
 					}
 				}
 				wp_safe_redirect( self::url( array( 'msg' => 'status', 'n' => $n, 'st' => $status, 'filtre' => 'tous' ) ) );
@@ -278,6 +421,7 @@ class CP_Atelier {
 				'status_label' => isset( $statuses[ $d['status'] ] ) ? $statuses[ $d['status'] ] : '',
 				'next_date'    => $d['next_date'],
 				'next_hours'   => $d['next_hours'],
+				'catalog'      => CP_Catalog::banner( $post_id ),
 			)
 		);
 	}
@@ -330,6 +474,9 @@ class CP_Atelier {
 		}
 		wp_enqueue_style( 'cp-atelier', CP_URL . 'assets/css/atelier.css', array(), cp_asset_ver( 'assets/css/atelier.css' ) );
 		wp_enqueue_script( 'cp-atelier', CP_URL . 'assets/js/atelier.js', array(), cp_asset_ver( 'assets/js/atelier.js' ), true );
+		if ( 'profil' === $view ) {
+			wp_enqueue_script( 'cp-signature', CP_URL . 'assets/js/signature-pad.js', array(), cp_asset_ver( 'assets/js/signature-pad.js' ), true );
+		}
 		if ( 'qr' === $view ) {
 			wp_enqueue_script( 'cp-qrcode', CP_URL . 'assets/vendor/qrcode-generator.js', array(), cp_asset_ver( 'assets/vendor/qrcode-generator.js' ), true );
 		}
@@ -337,7 +484,10 @@ class CP_Atelier {
 		$titles = array(
 			'login' => __( 'Espace atelier', 'controle-parapente' ),
 			'list'  => __( 'Contrôles', 'controle-parapente' ),
-			'qr'    => __( 'QR code de dépôt', 'controle-parapente' ),
+			'qr'     => __( 'QR code de dépôt', 'controle-parapente' ),
+			'equipe' => __( 'Équipe', 'controle-parapente' ),
+			'profil' => __( 'Mon profil', 'controle-parapente' ),
+			'base'   => __( 'Base de calage', 'controle-parapente' ),
 			'fiche' => $post_id ? (string) get_post_meta( $post_id, CP_Controle::META_REFERENCE, true ) : '',
 		);
 		?><!DOCTYPE html>
@@ -366,13 +516,19 @@ class CP_Atelier {
 		<?php if ( 'login' !== $view ) : ?>
 			<nav class="cp-top-nav">
 				<a href="<?php echo esc_url( self::url() ); ?>" class="<?php echo 'list' === $view ? 'is-active' : ''; ?>"><?php esc_html_e( 'Contrôles', 'controle-parapente' ); ?></a>
+				<a href="<?php echo esc_url( self::url( array( 'vue' => 'base' ) ) ); ?>" class="<?php echo 'base' === $view ? 'is-active' : ''; ?>"><?php esc_html_e( 'Base de calage', 'controle-parapente' ); ?></a>
+				<?php if ( CP_Team::is_manager() ) : ?>
+					<a href="<?php echo esc_url( self::url( array( 'vue' => 'equipe' ) ) ); ?>" class="<?php echo 'equipe' === $view ? 'is-active' : ''; ?>"><?php esc_html_e( 'Équipe', 'controle-parapente' ); ?></a>
+				<?php endif; ?>
 				<a href="<?php echo esc_url( self::url( array( 'vue' => 'qr' ) ) ); ?>" class="<?php echo 'qr' === $view ? 'is-active' : ''; ?>"><?php esc_html_e( 'QR dépôt', 'controle-parapente' ); ?></a>
 				<?php self::new_button(); ?>
 				<?php self::new_button( 'cp-btn', CP_Reserve::KIND ); ?>
 			</nav>
 			<div class="cp-top-user">
-				<span><?php echo esc_html( wp_get_current_user()->display_name ); ?></span>
-				<a href="<?php echo esc_url( admin_url( 'edit.php?post_type=' . CP_Post_Type::POST_TYPE ) ); ?>"><?php esc_html_e( 'Admin', 'controle-parapente' ); ?></a>
+				<a href="<?php echo esc_url( self::url( array( 'vue' => 'profil' ) ) ); ?>" title="<?php esc_attr_e( 'Mon profil et ma signature', 'controle-parapente' ); ?>"><?php echo esc_html( wp_get_current_user()->display_name ); ?></a>
+				<?php if ( CP_Team::is_manager() ) : ?>
+					<a href="<?php echo esc_url( admin_url( 'edit.php?post_type=' . CP_Post_Type::POST_TYPE ) ); ?>"><?php esc_html_e( 'Admin', 'controle-parapente' ); ?></a>
+				<?php endif; ?>
 				<a href="<?php echo esc_url( wp_logout_url( self::url() ) ); ?>"><?php esc_html_e( 'Déconnexion', 'controle-parapente' ); ?></a>
 			</div>
 		<?php endif; ?>
@@ -386,12 +542,18 @@ class CP_Atelier {
 			self::view_fiche( $post_id );
 		} elseif ( 'qr' === $view ) {
 			self::view_qr();
+		} elseif ( 'equipe' === $view ) {
+			self::view_team();
+		} elseif ( 'profil' === $view ) {
+			self::view_profile();
+		} elseif ( 'base' === $view ) {
+			self::view_base();
 		} else {
 			self::view_list();
 		}
 		?>
 	</main>
-	<?php wp_print_scripts( array( 'cp-admin', 'cp-trim', 'cp-photos', 'cp-qrcode', 'cp-atelier' ) ); ?>
+	<?php wp_print_scripts( array( 'cp-admin', 'cp-trim', 'cp-photos', 'cp-qrcode', 'cp-signature', 'cp-atelier' ) ); ?>
 </body>
 </html>
 		<?php
@@ -468,15 +630,386 @@ class CP_Atelier {
 		<?php
 	}
 
+	/* ---------- Équipe ---------- */
+
+	/**
+	 * Ajoute un contrôleur : identifiant + mot de passe donnés par le gérant.
+	 */
+	private static function team_add() {
+		if ( ! CP_Team::is_manager() || ! current_user_can( 'create_users' ) ) {
+			return 'denied';
+		}
+		// phpcs:disable WordPress.Security.NonceVerification -- vérifié par l'appelant.
+		$name  = isset( $_POST['cp_name'] ) ? sanitize_text_field( wp_unslash( $_POST['cp_name'] ) ) : '';
+		$login = isset( $_POST['cp_login'] ) ? sanitize_user( wp_unslash( $_POST['cp_login'] ), true ) : '';
+		$email = isset( $_POST['cp_email'] ) ? sanitize_email( wp_unslash( $_POST['cp_email'] ) ) : '';
+		$pass  = isset( $_POST['cp_password'] ) ? (string) wp_unslash( $_POST['cp_password'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- mot de passe, non modifié.
+		// phpcs:enable
+		if ( '' === $name || '' === $login || ! is_email( $email ) || strlen( $pass ) < 8 ) {
+			return 'teamfields';
+		}
+		if ( username_exists( $login ) || email_exists( $email ) ) {
+			return 'teamexists';
+		}
+		$id = wp_insert_user(
+			array(
+				'user_login'   => $login,
+				'user_email'   => $email,
+				'user_pass'    => $pass,
+				'display_name' => $name,
+				'first_name'   => $name,
+				'role'         => CP_Team::ROLE,
+			)
+		);
+		return is_wp_error( $id ) ? 'teamerror' : 'teamadded';
+	}
+
+	/**
+	 * Désactiver / réactiver un compte, changer son mot de passe, réattribuer ses fiches.
+	 */
+	private static function team_update() {
+		// phpcs:disable WordPress.Security.NonceVerification -- vérifié par l'appelant.
+		$user_id = isset( $_POST['cp_user'] ) ? absint( $_POST['cp_user'] ) : 0;
+		$todo    = isset( $_POST['cp_todo'] ) ? sanitize_key( wp_unslash( $_POST['cp_todo'] ) ) : '';
+		// phpcs:enable
+		$user = $user_id ? get_userdata( $user_id ) : null;
+		// On ne touche qu'aux contrôleurs, jamais au compte du gérant.
+		if ( ! CP_Team::is_manager() || ! $user || ! in_array( CP_Team::ROLE, (array) $user->roles, true ) ) {
+			return 'denied';
+		}
+		if ( 'disable' === $todo ) {
+			update_user_meta( $user_id, CP_Team::META_DISABLED, '1' );
+			if ( class_exists( 'WP_Session_Tokens' ) ) {
+				WP_Session_Tokens::get_instance( $user_id )->destroy_all();
+			}
+			return 'teamdisabled';
+		}
+		if ( 'enable' === $todo ) {
+			delete_user_meta( $user_id, CP_Team::META_DISABLED );
+			return 'teamenabled';
+		}
+		if ( 'password' === $todo ) {
+			$pass = isset( $_POST['cp_password'] ) ? (string) wp_unslash( $_POST['cp_password'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput,WordPress.Security.NonceVerification -- mot de passe, nonce vérifié par l'appelant.
+			if ( strlen( $pass ) < 8 ) {
+				return 'shortpass';
+			}
+			wp_set_password( $pass, $user_id );
+			return 'teampass';
+		}
+		if ( 'reassign' === $todo ) {
+			$to  = isset( $_POST['cp_to'] ) ? absint( $_POST['cp_to'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
+			$ids = get_posts(
+				array(
+					'post_type'      => CP_Post_Type::POST_TYPE,
+					'post_status'    => 'publish',
+					'author'         => $user_id,
+					'posts_per_page' => -1,
+					'fields'         => 'ids',
+					'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery
+						array( 'key' => CP_Controle::META_STATUS, 'value' => array( 'demande', 'recue', 'en_cours', 'attente', 'a_valider' ), 'compare' => 'IN' ),
+					),
+				)
+			);
+			foreach ( $ids as $id ) {
+				CP_Team::assign( $id, $to );
+			}
+			return 'teamreassigned';
+		}
+		return '';
+	}
+
+	private static function count_for( $user_id, array $statuses ) {
+		$q = new WP_Query(
+			array(
+				'post_type'      => CP_Post_Type::POST_TYPE,
+				'post_status'    => 'publish',
+				'author'         => $user_id,
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery
+					array( 'key' => CP_Controle::META_STATUS, 'value' => $statuses, 'compare' => 'IN' ),
+				),
+			)
+		);
+		return (int) $q->found_posts;
+	}
+
+	private static function notice( array $messages ) {
+		// phpcs:ignore WordPress.Security.NonceVerification
+		$msg = isset( $_GET['msg'] ) ? sanitize_key( wp_unslash( $_GET['msg'] ) ) : '';
+		if ( isset( $messages[ $msg ] ) ) {
+			printf( '<div class="cp-toast cp-toast--%s" role="status">%s</div>', esc_attr( $messages[ $msg ][0] ), esc_html( $messages[ $msg ][1] ) );
+		}
+	}
+
+	private static function view_team() {
+		self::notice(
+			array(
+				'teamadded'      => array( 'ok', __( 'Contrôleur ajouté : il peut se connecter à l\'atelier avec son identifiant et son mot de passe.', 'controle-parapente' ) ),
+				'teamfields'     => array( 'warn', __( 'Renseignez le nom, l\'identifiant, un e-mail valide et un mot de passe d\'au moins 8 caractères.', 'controle-parapente' ) ),
+				'teamexists'     => array( 'warn', __( 'Cet identifiant ou cet e-mail est déjà utilisé.', 'controle-parapente' ) ),
+				'teamerror'      => array( 'warn', __( 'Le compte n\'a pas pu être créé.', 'controle-parapente' ) ),
+				'teamdisabled'   => array( 'ok', __( 'Compte désactivé : la personne ne peut plus se connecter.', 'controle-parapente' ) ),
+				'teamenabled'    => array( 'ok', __( 'Compte réactivé.', 'controle-parapente' ) ),
+				'teampass'       => array( 'ok', __( 'Mot de passe changé.', 'controle-parapente' ) ),
+				'shortpass'      => array( 'warn', __( 'Le mot de passe doit faire au moins 8 caractères.', 'controle-parapente' ) ),
+				'teamreassigned' => array( 'ok', __( 'Fiches en cours réattribuées.', 'controle-parapente' ) ),
+				'denied'         => array( 'warn', __( 'Action impossible.', 'controle-parapente' ) ),
+			)
+		);
+		$users   = get_users( array( 'role' => CP_Team::ROLE, 'orderby' => 'display_name' ) );
+		$members = CP_Team::members();
+		$open    = array( 'demande', 'recue', 'en_cours', 'attente', 'a_valider' );
+		?>
+		<section class="cp-card">
+			<h1><?php esc_html_e( 'Équipe', 'controle-parapente' ); ?></h1>
+			<p class="cp-muted"><?php esc_html_e( 'Un contrôleur crée ses contrôles et ses pliages, modifie seulement les fiches qui lui sont attribuées et consulte les autres en lecture seule. Ses contrôles terminés passent par votre validation avant d\'être envoyés au client. Il n\'a accès ni aux réglages ni à l\'équipe.', 'controle-parapente' ); ?></p>
+			<?php if ( $users ) : ?>
+				<table class="cp-list cp-team">
+					<thead><tr>
+						<th><?php esc_html_e( 'Nom', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'Identifiant', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'En cours', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'À valider', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'Signature', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'Actions', 'controle-parapente' ); ?></th>
+					</tr></thead>
+					<tbody>
+					<?php foreach ( $users as $user ) : ?>
+						<?php $disabled = (bool) get_user_meta( $user->ID, CP_Team::META_DISABLED, true ); ?>
+						<tr class="<?php echo $disabled ? 'is-disabled' : ''; ?>">
+							<td>
+								<strong><?php echo esc_html( $user->display_name ); ?></strong>
+								<?php if ( $disabled ) : ?><span class="cp-kind"><?php esc_html_e( 'Désactivé', 'controle-parapente' ); ?></span><?php endif; ?>
+								<small><?php echo esc_html( $user->user_email ); ?></small>
+							</td>
+							<td><code><?php echo esc_html( $user->user_login ); ?></code></td>
+							<td><a href="<?php echo esc_url( self::url( array( 'filtre' => 'encours', 'controleur' => $user->ID ) ) ); ?>"><?php echo esc_html( self::count_for( $user->ID, $open ) ); ?></a></td>
+							<td><?php echo esc_html( self::count_for( $user->ID, array( 'a_valider' ) ) ); ?></td>
+							<td><?php echo get_user_meta( $user->ID, CP_Team::META_SIGNATURE, true ) ? '✓' : '—'; ?></td>
+							<td class="cp-team-actions">
+								<form method="post" action="<?php echo esc_url( self::url( array( 'vue' => 'equipe' ) ) ); ?>">
+									<?php wp_nonce_field( 'cp_team' ); ?>
+									<input type="hidden" name="cp_atelier_action" value="team_update" />
+									<input type="hidden" name="cp_user" value="<?php echo esc_attr( $user->ID ); ?>" />
+									<input type="password" name="cp_password" placeholder="<?php esc_attr_e( 'Nouveau mot de passe', 'controle-parapente' ); ?>" autocomplete="new-password" minlength="8" />
+									<button type="submit" name="cp_todo" value="password" class="cp-btn"><?php esc_html_e( 'Changer', 'controle-parapente' ); ?></button>
+									<select name="cp_to" aria-label="<?php esc_attr_e( 'Réattribuer à', 'controle-parapente' ); ?>">
+										<option value="0"><?php esc_html_e( 'Non attribué', 'controle-parapente' ); ?></option>
+										<?php foreach ( $members as $mid => $mname ) : ?>
+											<?php if ( $mid !== $user->ID ) : ?><option value="<?php echo esc_attr( $mid ); ?>"><?php echo esc_html( $mname ); ?></option><?php endif; ?>
+										<?php endforeach; ?>
+									</select>
+									<button type="submit" name="cp_todo" value="reassign" class="cp-btn"><?php esc_html_e( 'Réattribuer ses fiches en cours', 'controle-parapente' ); ?></button>
+									<?php if ( $disabled ) : ?>
+										<button type="submit" name="cp_todo" value="enable" class="cp-btn"><?php esc_html_e( 'Réactiver', 'controle-parapente' ); ?></button>
+									<?php else : ?>
+										<button type="submit" name="cp_todo" value="disable" class="cp-btn cp-btn--danger"><?php esc_html_e( 'Désactiver', 'controle-parapente' ); ?></button>
+									<?php endif; ?>
+								</form>
+							</td>
+						</tr>
+					<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php else : ?>
+				<p class="cp-empty"><?php esc_html_e( 'Aucun contrôleur pour le moment.', 'controle-parapente' ); ?></p>
+			<?php endif; ?>
+		</section>
+
+		<section class="cp-card">
+			<h2><?php esc_html_e( 'Ajouter un contrôleur', 'controle-parapente' ); ?></h2>
+			<form method="post" action="<?php echo esc_url( self::url( array( 'vue' => 'equipe' ) ) ); ?>" class="cp-grid">
+				<?php wp_nonce_field( 'cp_team' ); ?>
+				<input type="hidden" name="cp_atelier_action" value="team_add" />
+				<p class="cp-field"><label for="cp-team-name"><?php esc_html_e( 'Nom affiché (sur les rapports)', 'controle-parapente' ); ?></label><input id="cp-team-name" name="cp_name" required class="widefat" /></p>
+				<p class="cp-field"><label for="cp-team-login"><?php esc_html_e( 'Identifiant de connexion', 'controle-parapente' ); ?></label><input id="cp-team-login" name="cp_login" required class="widefat" autocomplete="off" /></p>
+				<p class="cp-field"><label for="cp-team-email"><?php esc_html_e( 'E-mail', 'controle-parapente' ); ?></label><input id="cp-team-email" name="cp_email" type="email" required class="widefat" /></p>
+				<p class="cp-field"><label for="cp-team-pass"><?php esc_html_e( 'Mot de passe (8 caractères min.)', 'controle-parapente' ); ?></label><input id="cp-team-pass" name="cp_password" type="text" required minlength="8" class="widefat" autocomplete="new-password" value="<?php echo esc_attr( wp_generate_password( 12, false ) ); ?>" /></p>
+				<p><button type="submit" class="cp-btn cp-btn--primary"><?php esc_html_e( 'Créer le compte', 'controle-parapente' ); ?></button></p>
+			</form>
+			<p class="cp-muted"><?php esc_html_e( 'Transmettez l\'identifiant et le mot de passe à la personne : elle pourra changer son mot de passe et dessiner sa signature dans « Mon profil ».', 'controle-parapente' ); ?></p>
+		</section>
+		<?php
+	}
+
+	/* ---------- Profil ---------- */
+
+	private static function view_profile() {
+		self::notice(
+			array(
+				'saved'     => array( 'ok', __( 'Profil enregistré.', 'controle-parapente' ) ),
+				'shortpass' => array( 'warn', __( 'Le mot de passe doit faire au moins 8 caractères.', 'controle-parapente' ) ),
+			)
+		);
+		$user = wp_get_current_user();
+		$sig  = (string) get_user_meta( $user->ID, CP_Team::META_SIGNATURE, true );
+		?>
+		<section class="cp-card">
+			<h1><?php esc_html_e( 'Mon profil', 'controle-parapente' ); ?></h1>
+			<form method="post" action="<?php echo esc_url( self::url( array( 'vue' => 'profil' ) ) ); ?>">
+				<?php wp_nonce_field( 'cp_profile' ); ?>
+				<input type="hidden" name="cp_atelier_action" value="profile_save" />
+				<div class="cp-grid">
+					<p class="cp-field"><label for="cp-profile-name"><?php esc_html_e( 'Nom affiché sur les rapports', 'controle-parapente' ); ?></label><input id="cp-profile-name" name="cp_display_name" value="<?php echo esc_attr( $user->display_name ); ?>" class="widefat" /></p>
+					<p class="cp-field"><label for="cp-profile-pass"><?php esc_html_e( 'Nouveau mot de passe (laisser vide pour le garder)', 'controle-parapente' ); ?></label><input id="cp-profile-pass" name="cp_password" type="password" minlength="8" autocomplete="new-password" class="widefat" /></p>
+				</div>
+				<h2><?php esc_html_e( 'Ma signature', 'controle-parapente' ); ?></h2>
+				<p class="cp-muted"><?php esc_html_e( 'Elle figure sur les rapports et attestations des fiches qui vous sont attribuées, avec le tampon de l\'atelier. Signez dans le cadre (souris, doigt ou stylet) ou importez une image.', 'controle-parapente' ); ?></p>
+				<div class="cp-imgdata has-pad" data-pad="1">
+					<input type="hidden" name="cp_signature" value="<?php echo esc_attr( $sig ); ?>" class="cp-imgdata-value" />
+					<canvas class="cp-pad" width="900" height="300" aria-label="<?php esc_attr_e( 'Zone de signature', 'controle-parapente' ); ?>"></canvas>
+					<img class="cp-imgdata-preview" src="" alt="" hidden />
+					<p class="cp-imgdata-actions">
+						<label class="cp-btn"><?php esc_html_e( 'Importer une image', 'controle-parapente' ); ?><input type="file" accept="image/*" class="cp-imgdata-file" hidden /></label>
+						<button type="button" class="cp-btn cp-imgdata-clear"><?php esc_html_e( 'Effacer', 'controle-parapente' ); ?></button>
+					</p>
+				</div>
+				<p><button type="submit" class="cp-btn cp-btn--primary"><?php esc_html_e( 'Enregistrer mon profil', 'controle-parapente' ); ?></button></p>
+			</form>
+		</section>
+		<?php
+	}
+
+	/* ---------- Base de calage ---------- */
+
+	private static function view_base() {
+		self::notice(
+			array(
+				'saved'   => array( 'ok', __( 'Modèle enregistré.', 'controle-parapente' ) ),
+				'deleted' => array( 'ok', __( 'Modèle supprimé de la base.', 'controle-parapente' ) ),
+			)
+		);
+		// phpcs:disable WordPress.Security.NonceVerification -- lecture.
+		$id     = isset( $_GET['modele'] ) ? absint( $_GET['modele'] ) : 0;
+		$search = isset( $_GET['q'] ) ? sanitize_text_field( wp_unslash( $_GET['q'] ) ) : '';
+		// phpcs:enable
+		$manager = CP_Team::is_manager();
+		if ( $id && CP_Catalog::POST_TYPE === get_post_type( $id ) ) {
+			$entry = CP_Catalog::get( $id );
+			$lines = CP_Trim::lines( $entry['structure'] );
+			$rows  = array();
+			foreach ( $lines as $line ) {
+				$rows[ $line['row'] ][] = $line;
+			}
+			$labels = CP_Trim::rows();
+			?>
+			<section class="cp-card">
+				<a class="cp-back" href="<?php echo esc_url( self::url( array( 'vue' => 'base' ) ) ); ?>">← <?php esc_html_e( 'Base de calage', 'controle-parapente' ); ?></a>
+				<h1><?php echo esc_html( CP_Catalog::label( $entry ) ); ?></h1>
+				<p class="cp-muted">
+					<?php
+					/* translators: 1: personne, 2: date */
+					echo esc_html( sprintf( __( 'Ajouté par %1$s — mis à jour le %2$s', 'controle-parapente' ), CP_Team::name( (int) $entry['user'] ) ? CP_Team::name( (int) $entry['user'] ) : '—', CP_Controle::format_date( gmdate( 'Y-m-d', (int) $entry['updated'] ) ) ) );
+					?>
+				</p>
+				<form method="post" action="<?php echo esc_url( self::url( array( 'vue' => 'base' ) ) ); ?>">
+					<?php wp_nonce_field( 'cp_catalog' ); ?>
+					<input type="hidden" name="cp_model_id" value="<?php echo esc_attr( $id ); ?>" />
+					<div class="cp-grid">
+						<p class="cp-field"><label for="cp-cat-riser"><?php esc_html_e( 'Élévateur (mm)', 'controle-parapente' ); ?></label><input id="cp-cat-riser" name="cp_riser" value="<?php echo esc_attr( $entry['riser_length'] ); ?>" class="widefat" <?php disabled( ! $manager ); ?> /></p>
+						<p class="cp-field"><label for="cp-cat-source"><?php esc_html_e( 'Source (manuel, version…)', 'controle-parapente' ); ?></label><input id="cp-cat-source" name="cp_source" value="<?php echo esc_attr( $entry['source'] ); ?>" class="widefat" <?php disabled( ! $manager ); ?> /></p>
+					</div>
+					<div class="cp-cat-rows">
+						<?php foreach ( $rows as $row => $row_lines ) : ?>
+							<div class="cp-cat-row">
+								<h3><?php echo esc_html( isset( $labels[ $row ] ) ? $labels[ $row ] : $row ); ?></h3>
+								<?php foreach ( $row_lines as $line ) : ?>
+									<label class="cp-cat-line"><span><?php echo esc_html( CP_Trim::display_id( $line['id'] ) ); ?></span><input name="cp_factory[<?php echo esc_attr( $line['id'] ); ?>]" value="<?php echo esc_attr( isset( $entry['factory'][ $line['id'] ] ) ? $entry['factory'][ $line['id'] ] : '' ); ?>" inputmode="decimal" <?php disabled( ! $manager ); ?> /></label>
+								<?php endforeach; ?>
+							</div>
+						<?php endforeach; ?>
+					</div>
+					<?php if ( $manager ) : ?>
+						<p>
+							<button type="submit" name="cp_atelier_action" value="catalog_edit" class="cp-btn cp-btn--primary"><?php esc_html_e( 'Enregistrer les corrections', 'controle-parapente' ); ?></button>
+							<button type="submit" name="cp_atelier_action" value="catalog_delete" class="cp-btn cp-btn--danger" onclick="return confirm('<?php echo esc_js( __( 'Supprimer ce modèle de la base ?', 'controle-parapente' ) ); ?>');"><?php esc_html_e( 'Supprimer de la base', 'controle-parapente' ); ?></button>
+						</p>
+					<?php else : ?>
+						<p class="cp-muted"><?php esc_html_e( 'Seul le gérant peut corriger ou supprimer un modèle de la base.', 'controle-parapente' ); ?></p>
+					<?php endif; ?>
+				</form>
+			</section>
+			<?php
+			return;
+		}
+		$args = array(
+			'post_type'      => CP_Catalog::POST_TYPE,
+			'post_status'    => 'publish',
+			'posts_per_page' => 200,
+			'orderby'        => 'title',
+			'order'          => 'ASC',
+		);
+		if ( $search ) {
+			$args['s'] = $search;
+		}
+		$models = get_posts( $args );
+		?>
+		<section class="cp-card">
+			<div class="cp-list-tools">
+				<h1><?php esc_html_e( 'Base de calage', 'controle-parapente' ); ?></h1>
+				<form method="get" action="<?php echo esc_url( self::url() ); ?>" class="cp-search">
+					<?php
+					$query_string = wp_parse_url( self::url(), PHP_URL_QUERY );
+					if ( $query_string ) {
+						parse_str( $query_string, $keep );
+						foreach ( $keep as $k => $v ) {
+							printf( '<input type="hidden" name="%s" value="%s" />', esc_attr( $k ), esc_attr( $v ) );
+						}
+					}
+					?>
+					<input type="hidden" name="vue" value="base" />
+					<input type="search" name="q" value="<?php echo esc_attr( $search ); ?>" placeholder="<?php esc_attr_e( 'Marque, modèle…', 'controle-parapente' ); ?>" />
+					<button type="submit" class="cp-btn"><?php esc_html_e( 'Rechercher', 'controle-parapente' ); ?></button>
+				</form>
+			</div>
+			<p class="cp-muted"><?php esc_html_e( 'Les cotes usine d\'une aile s\'ajoutent automatiquement dès qu\'elles sont toutes saisies dans l\'onglet Calage. Pour une nouvelle aile du même modèle et de la même taille, l\'onglet Calage propose de les charger.', 'controle-parapente' ); ?></p>
+			<?php if ( $models ) : ?>
+				<table class="cp-list">
+					<thead><tr>
+						<th><?php esc_html_e( 'Modèle', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'Suspentes', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'Élévateur', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'Source', 'controle-parapente' ); ?></th>
+						<th><?php esc_html_e( 'Mis à jour', 'controle-parapente' ); ?></th>
+					</tr></thead>
+					<tbody>
+					<?php foreach ( $models as $model ) : ?>
+						<?php
+						$entry = CP_Catalog::get( $model->ID );
+						$link  = self::url( array( 'vue' => 'base', 'modele' => $model->ID ) );
+						?>
+						<tr data-href="<?php echo esc_url( $link ); ?>">
+							<td><a href="<?php echo esc_url( $link ); ?>"><strong><?php echo esc_html( CP_Catalog::label( $entry ) ); ?></strong></a></td>
+							<td><?php echo esc_html( count( $entry['factory'] ) ); ?></td>
+							<td><?php echo esc_html( '' !== (string) $entry['riser_length'] ? $entry['riser_length'] . ' mm' : '—' ); ?></td>
+							<td><?php echo esc_html( $entry['source'] ); ?></td>
+							<td><?php echo esc_html( CP_Controle::format_date( gmdate( 'Y-m-d', (int) $entry['updated'] ) ) ); ?> <small><?php echo esc_html( CP_Team::name( (int) $entry['user'] ) ); ?></small></td>
+						</tr>
+					<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php else : ?>
+				<p class="cp-empty"><?php esc_html_e( 'La base est encore vide.', 'controle-parapente' ); ?></p>
+			<?php endif; ?>
+		</section>
+		<?php
+	}
+
 	private static function view_list() {
 		// phpcs:disable WordPress.Security.NonceVerification -- filtres de lecture.
 		$search = isset( $_GET['q'] ) ? sanitize_text_field( wp_unslash( $_GET['q'] ) ) : '';
-		$filter = isset( $_GET['filtre'] ) ? sanitize_key( wp_unslash( $_GET['filtre'] ) ) : 'encours';
-		$paged  = isset( $_GET['p'] ) ? max( 1, absint( $_GET['p'] ) ) : 1;
+		$manager = CP_Team::is_manager();
+		$filter  = isset( $_GET['filtre'] ) ? sanitize_key( wp_unslash( $_GET['filtre'] ) ) : ( $manager ? 'encours' : 'miennes' );
+		$paged   = isset( $_GET['p'] ) ? max( 1, absint( $_GET['p'] ) ) : 1;
+		$who     = $manager && isset( $_GET['controleur'] ) ? absint( $_GET['controleur'] ) : 0;
 		// phpcs:enable
 
 		$filters = array(
-			'encours'  => array( __( 'À l\'atelier', 'controle-parapente' ), array( 'demande', 'recue', 'en_cours', 'attente' ) ),
+			'miennes'  => array( __( 'Mes fiches', 'controle-parapente' ), array( 'demande', 'recue', 'en_cours', 'attente', 'a_valider' ) ),
+			'libres'   => array( __( 'À attribuer', 'controle-parapente' ), array( 'demande', 'recue', 'en_cours', 'attente' ) ),
+			'encours'  => array( __( 'À l\'atelier', 'controle-parapente' ), array( 'demande', 'recue', 'en_cours', 'attente', 'a_valider' ) ),
+			'avalider' => array( __( 'À valider', 'controle-parapente' ), array( 'a_valider' ) ),
 			'termines' => array( __( 'Terminés', 'controle-parapente' ), array( 'terminee' ) ),
 			'rendus'   => array( __( 'Rendus', 'controle-parapente' ), array( 'rendue' ) ),
 			'secours'  => array( __( 'Parachutes de secours', 'controle-parapente' ), array() ),
@@ -507,7 +1040,15 @@ class CP_Atelier {
 				array( 'key' => CP_Controle::META_KIND, 'value' => CP_Reserve::KIND ),
 			);
 		}
-		$query = new WP_Query( $args );
+		if ( 'miennes' === $filter ) {
+			$args['author'] = get_current_user_id();
+		} elseif ( 'libres' === $filter ) {
+			$args['author__in'] = array( 0 );
+		} elseif ( $who ) {
+			$args['author'] = $who;
+		}
+		$query   = new WP_Query( $args );
+		$members = CP_Team::members();
 
 		$statuses = CP_Controle::statuses();
 		$verdicts = CP_Controle::verdicts();
@@ -539,6 +1080,13 @@ class CP_Atelier {
 		<?php endif; ?>
 		<?php
 		// phpcs:ignore WordPress.Security.NonceVerification
+		if ( isset( $_GET['msg'] ) && 'assigned' === $_GET['msg'] ) :
+			$n = isset( $_GET['n'] ) ? absint( $_GET['n'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
+			?>
+			<div class="cp-toast cp-toast--ok" role="status"><?php echo esc_html( sprintf( _n( '%d fiche attribuée.', '%d fiches attribuées.', $n, 'controle-parapente' ), $n ) ); ?></div>
+		<?php endif; ?>
+		<?php
+		// phpcs:ignore WordPress.Security.NonceVerification
 		if ( isset( $_GET['msg'] ) && 'deleted' === $_GET['msg'] ) :
 			$n = isset( $_GET['n'] ) ? absint( $_GET['n'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
 			?>
@@ -554,8 +1102,16 @@ class CP_Atelier {
 			<div class="cp-list-tools">
 				<nav class="cp-chips">
 					<?php foreach ( $filters as $key => $f ) : ?>
-						<a class="cp-chip <?php echo $key === $filter ? 'is-active' : ''; ?>" href="<?php echo esc_url( self::url( array_filter( array( 'filtre' => $key, 'q' => $search ) ) ) ); ?>"><?php echo esc_html( $f[0] ); ?></a>
+						<a class="cp-chip <?php echo $key === $filter ? 'is-active' : ''; ?>" href="<?php echo esc_url( self::url( array_filter( array( 'filtre' => $key, 'q' => $search, 'controleur' => in_array( $key, array( 'miennes', 'libres' ), true ) ? 0 : $who ) ) ) ); ?>"><?php echo esc_html( $f[0] ); ?></a>
 					<?php endforeach; ?>
+					<?php if ( $manager && count( $members ) > 1 ) : ?>
+						<select class="cp-who" aria-label="<?php esc_attr_e( 'Contrôleur', 'controle-parapente' ); ?>" onchange="window.location.href=this.value">
+							<option value="<?php echo esc_url( self::url( array_filter( array( 'filtre' => in_array( $filter, array( 'miennes', 'libres' ), true ) ? 'encours' : $filter ) ) ) ); ?>"><?php esc_html_e( 'Tous les contrôleurs', 'controle-parapente' ); ?></option>
+							<?php foreach ( $members as $mid => $mname ) : ?>
+								<option value="<?php echo esc_url( self::url( array( 'filtre' => in_array( $filter, array( 'miennes', 'libres' ), true ) ? 'encours' : $filter, 'controleur' => $mid ) ) ); ?>" <?php selected( $who, $mid ); ?>><?php echo esc_html( $mname ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					<?php endif; ?>
 				</nav>
 				<form method="get" action="<?php echo esc_url( self::url() ); ?>" class="cp-search">
 					<?php
@@ -579,6 +1135,8 @@ class CP_Atelier {
 			<?php else : ?>
 				<form method="post" action="<?php echo esc_url( self::url() ); ?>" class="cp-bulk" data-confirm="<?php esc_attr_e( 'Mettre les contrôles sélectionnés à la corbeille ?', 'controle-parapente' ); ?>">
 				<?php wp_nonce_field( 'cp_bulk' ); ?>
+				<?php wp_nonce_field( 'cp_take', 'cp_take_nonce', false ); ?>
+				<input type="hidden" name="cp_atelier_action" value="list" />
 				<div class="cp-bulk-bar" hidden>
 					<span class="cp-bulk-count"></span>
 					<span class="cp-bulk-status">
@@ -591,7 +1149,18 @@ class CP_Atelier {
 						<label class="cp-bulk-notify"><input type="checkbox" name="cp_notify" value="1" /> <?php esc_html_e( 'Prévenir les clients par e-mail', 'controle-parapente' ); ?></label>
 						<button type="submit" name="cp_atelier_action" value="bulk_status" class="cp-btn cp-btn--primary"><?php esc_html_e( 'Changer le statut', 'controle-parapente' ); ?></button>
 					</span>
-					<button type="submit" name="cp_atelier_action" value="bulk_delete" class="cp-btn cp-btn--danger"><?php esc_html_e( 'Supprimer la sélection', 'controle-parapente' ); ?></button>
+					<?php if ( $manager ) : ?>
+						<span class="cp-bulk-status">
+							<select name="cp_user" aria-label="<?php esc_attr_e( 'Attribuer à', 'controle-parapente' ); ?>">
+								<option value="0"><?php esc_html_e( 'Non attribué', 'controle-parapente' ); ?></option>
+								<?php foreach ( $members as $mid => $mname ) : ?>
+									<option value="<?php echo esc_attr( $mid ); ?>"><?php echo esc_html( $mname ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<button type="submit" name="cp_atelier_action" value="bulk_assign" class="cp-btn"><?php esc_html_e( 'Attribuer', 'controle-parapente' ); ?></button>
+						</span>
+						<button type="submit" name="cp_atelier_action" value="bulk_delete" class="cp-btn cp-btn--danger"><?php esc_html_e( 'Supprimer la sélection', 'controle-parapente' ); ?></button>
+					<?php endif; ?>
 				</div>
 				<table class="cp-list">
 					<thead>
@@ -601,6 +1170,7 @@ class CP_Atelier {
 							<th><?php esc_html_e( 'Reçu le', 'controle-parapente' ); ?></th>
 							<th><?php esc_html_e( 'Pilote', 'controle-parapente' ); ?></th>
 							<th><?php esc_html_e( 'Équipement', 'controle-parapente' ); ?></th>
+							<th><?php esc_html_e( 'Contrôleur', 'controle-parapente' ); ?></th>
 							<th><?php esc_html_e( 'Statut', 'controle-parapente' ); ?></th>
 							<th><?php esc_html_e( 'Verdict', 'controle-parapente' ); ?></th>
 						</tr>
@@ -608,11 +1178,13 @@ class CP_Atelier {
 					<tbody>
 					<?php
 					foreach ( $query->posts as $p ) :
-						$d    = CP_Controle::get( $p->ID );
-						$link = self::url( array( 'fiche' => $p->ID ) );
+						$d        = CP_Controle::get( $p->ID );
+						$link     = self::url( array( 'fiche' => $p->ID ) );
+						$editable = current_user_can( 'edit_post', $p->ID );
+						$author   = (int) $p->post_author;
 						?>
-						<tr data-href="<?php echo esc_url( $link ); ?>">
-							<td class="cp-col-check"><input type="checkbox" name="cp_ids[]" value="<?php echo esc_attr( $p->ID ); ?>" class="cp-check" aria-label="<?php echo esc_attr( sprintf( __( 'Sélectionner %s', 'controle-parapente' ), $d['reference'] ) ); ?>" /></td>
+						<tr data-href="<?php echo esc_url( $link ); ?>" class="<?php echo $editable ? '' : 'is-readonly'; ?>">
+							<td class="cp-col-check"><?php if ( $editable ) : ?><input type="checkbox" name="cp_ids[]" value="<?php echo esc_attr( $p->ID ); ?>" class="cp-check" aria-label="<?php echo esc_attr( sprintf( __( 'Sélectionner %s', 'controle-parapente' ), $d['reference'] ) ); ?>" /><?php else : ?><span class="cp-eye" title="<?php esc_attr_e( 'Consultation seule', 'controle-parapente' ); ?>">👁</span><?php endif; ?></td>
 							<td>
 								<a href="<?php echo esc_url( $link ); ?>"><strong><?php echo esc_html( $d['reference'] ); ?></strong></a>
 								<?php if ( get_post_meta( $p->ID, self::META_NEW, true ) ) : ?><span class="cp-new"><?php esc_html_e( 'Nouveau', 'controle-parapente' ); ?></span><?php endif; ?>
@@ -624,6 +1196,13 @@ class CP_Atelier {
 							<td>
 								<?php echo esc_html( '' !== trim( $d['brand'] . $d['model'] ) ? CP_Controle::equipment_label( $d ) : '—' ); ?>
 								<?php if ( $d['serial'] ) : ?><small><?php echo esc_html( $d['serial'] ); ?></small><?php endif; ?>
+							</td>
+							<td>
+								<?php if ( $author ) : ?>
+									<?php echo esc_html( CP_Team::name( $author ) ); ?>
+								<?php else : ?>
+									<button type="submit" name="cp_take_id" value="<?php echo esc_attr( $p->ID ); ?>" class="cp-btn cp-btn--small"><?php esc_html_e( 'Je prends', 'controle-parapente' ); ?></button>
+								<?php endif; ?>
 							</td>
 							<td><span class="cp-pill cp-status-<?php echo esc_attr( $d['status'] ); ?>"><?php echo esc_html( $statuses[ $d['status'] ] ?? '' ); ?></span></td>
 							<td><?php if ( $d['verdict'] ) : ?><span class="cp-pill cp-verdict-<?php echo esc_attr( $d['verdict'] ); ?>"><?php echo esc_html( $verdicts[ $d['verdict'] ] ); ?></span><?php endif; ?></td>
@@ -663,6 +1242,9 @@ class CP_Atelier {
 			'saved'    => array( 'ok', __( 'Fiche enregistrée.', 'controle-parapente' ) ),
 			'sent'     => array( 'ok', __( 'Rapport envoyé au client par e-mail.', 'controle-parapente' ) ),
 			'nomail'   => array( 'warn', __( 'Rapport non envoyé : le contrôle doit être terminé et l\'e-mail du client renseigné.', 'controle-parapente' ) ),
+			'assigned'  => array( 'ok', __( 'Contrôleur attribué.', 'controle-parapente' ) ),
+			'validated' => array( 'ok', __( 'Contrôle validé.', 'controle-parapente' ) ),
+			'rejected'  => array( 'ok', __( 'Contrôle renvoyé en cours au contrôleur.', 'controle-parapente' ) ),
 			'locked'   => array( 'warn', __( 'Modifications non enregistrées : la fiche est ouverte sur un autre poste.', 'controle-parapente' ) ),
 			'sendfail' => array( 'warn', __( 'L\'e-mail n\'a pas pu être envoyé (vérifiez la configuration e-mail du site).', 'controle-parapente' ) ),
 		);
@@ -697,6 +1279,51 @@ class CP_Atelier {
 				echo esc_html( $sub ? implode( ' · ', $sub ) : __( 'Nouvelle fiche', 'controle-parapente' ) );
 				?>
 			</p>
+			<?php
+			$can_edit = current_user_can( 'edit_post', $post_id );
+			$author   = (int) get_post_field( 'post_author', $post_id );
+			?>
+			<div class="cp-fiche-owner">
+				<span class="cp-muted"><?php esc_html_e( 'Contrôleur :', 'controle-parapente' ); ?></span>
+				<?php if ( CP_Team::is_manager() ) : ?>
+					<form method="post" action="<?php echo esc_url( self::url( array( 'fiche' => $post_id ) ) ); ?>" class="cp-inline-form">
+						<?php wp_nonce_field( 'cp_assign_' . $post_id ); ?>
+						<input type="hidden" name="cp_atelier_action" value="assign" />
+						<input type="hidden" name="cp_post_id" value="<?php echo esc_attr( $post_id ); ?>" />
+						<select name="cp_user" onchange="this.form.submit()" aria-label="<?php esc_attr_e( 'Contrôleur attribué', 'controle-parapente' ); ?>">
+							<option value="0"><?php esc_html_e( 'Non attribué', 'controle-parapente' ); ?></option>
+							<?php foreach ( CP_Team::members() as $mid => $mname ) : ?>
+								<option value="<?php echo esc_attr( $mid ); ?>" <?php selected( $author, $mid ); ?>><?php echo esc_html( $mname ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</form>
+				<?php elseif ( $author ) : ?>
+					<strong><?php echo esc_html( CP_Team::name( $author ) ); ?></strong>
+				<?php else : ?>
+					<form method="post" action="<?php echo esc_url( self::url( array( 'fiche' => $post_id ) ) ); ?>" class="cp-inline-form">
+						<?php wp_nonce_field( 'cp_take', 'cp_take_nonce' ); ?>
+						<input type="hidden" name="cp_atelier_action" value="take" />
+						<input type="hidden" name="cp_post_id" value="<?php echo esc_attr( $post_id ); ?>" />
+						<em><?php esc_html_e( 'non attribuée', 'controle-parapente' ); ?></em>
+						<button type="submit" class="cp-btn cp-btn--primary cp-btn--small"><?php esc_html_e( 'Je prends cette fiche', 'controle-parapente' ); ?></button>
+					</form>
+				<?php endif; ?>
+			</div>
+			<?php if ( 'a_valider' === $d['status'] ) : ?>
+				<?php if ( CP_Team::is_manager() ) : ?>
+					<form method="post" action="<?php echo esc_url( self::url( array( 'fiche' => $post_id ) ) ); ?>" class="cp-validate">
+						<?php wp_nonce_field( 'cp_validate_' . $post_id ); ?>
+						<input type="hidden" name="cp_atelier_action" value="validate" />
+						<input type="hidden" name="cp_post_id" value="<?php echo esc_attr( $post_id ); ?>" />
+						<p><strong><?php echo esc_html( sprintf( __( 'Contrôle terminé par %s : relisez le rapport puis validez.', 'controle-parapente' ), $author ? CP_Team::name( $author ) : '—' ) ); ?></strong></p>
+						<button type="submit" name="cp_validate" value="send" class="cp-btn cp-btn--primary" <?php disabled( ! is_email( $d['email'] ) ); ?>><?php echo esc_html( is_email( $d['email'] ) ? __( 'Valider et envoyer au client', 'controle-parapente' ) : __( 'Valider et envoyer (e-mail du client manquant)', 'controle-parapente' ) ); ?></button>
+						<button type="submit" name="cp_validate" value="ok" class="cp-btn"><?php esc_html_e( 'Valider sans envoyer', 'controle-parapente' ); ?></button>
+						<button type="submit" name="cp_validate" value="reject" class="cp-btn"><?php esc_html_e( 'Renvoyer en cours', 'controle-parapente' ); ?></button>
+					</form>
+				<?php else : ?>
+					<p class="cp-validate cp-validate--wait"><?php esc_html_e( 'Contrôle en attente de validation par le gérant : le rapport sera envoyé au client après sa validation.', 'controle-parapente' ); ?></p>
+				<?php endif; ?>
+			<?php endif; ?>
 			<?php if ( isset( $messages[ $msg ] ) ) : ?>
 				<div class="cp-toast cp-toast--<?php echo esc_attr( $messages[ $msg ][0] ); ?>" role="status"><?php echo esc_html( $messages[ $msg ][1] ); ?></div>
 			<?php endif; ?>
@@ -711,7 +1338,7 @@ class CP_Atelier {
 		<?php
 		// Verrou : cette page reçoit son propre jeton (deux onglets ou deux postes = deux jetons).
 		$lock_token = CP_Lock::new_token();
-		$lock_owner = CP_Lock::acquire( $post_id, $lock_token );
+		$lock_owner = $can_edit ? CP_Lock::acquire( $post_id, $lock_token ) : false;
 		$holder     = $lock_owner ? array( 'by' => '', 'since' => '' ) : CP_Lock::holder( $post_id );
 		?>
 		<div class="cp-lock-banner" role="alert" hidden>
@@ -721,6 +1348,7 @@ class CP_Atelier {
 		<form method="post" action="<?php echo esc_url( self::url( array( 'fiche' => $post_id ) ) ); ?>" class="cp-fiche-form" id="cp-fiche-form"
 			data-lock-token="<?php echo esc_attr( $lock_token ); ?>"
 			data-lock-owner="<?php echo $lock_owner ? '1' : '0'; ?>"
+			<?php if ( ! $can_edit ) : ?>data-readonly="<?php echo esc_attr( sprintf( __( 'Fiche de %s : vous la consultez en lecture seule.', 'controle-parapente' ), $author ? CP_Team::name( $author ) : __( 'l\'atelier', 'controle-parapente' ) ) ); ?>"<?php endif; ?>
 			data-lock-by="<?php echo esc_attr( $holder['by'] ); ?>"
 			data-lock-since="<?php echo esc_attr( $holder['since'] ); ?>"
 			data-lock-nonce="<?php echo esc_attr( wp_create_nonce( CP_Lock::NONCE ) ); ?>"
@@ -801,12 +1429,14 @@ class CP_Atelier {
 			</div>
 		</form>
 
+		<?php if ( current_user_can( 'delete_post', $post_id ) ) : ?>
 		<form method="post" class="cp-delete-fiche" action="<?php echo esc_url( self::url( array( 'fiche' => $post_id ) ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( __( 'Mettre le contrôle %s à la corbeille ?', 'controle-parapente' ), $d['reference'] ) ); ?>">
 			<?php wp_nonce_field( 'cp_delete_' . $post_id ); ?>
 			<input type="hidden" name="cp_atelier_action" value="delete" />
 			<input type="hidden" name="cp_post_id" value="<?php echo esc_attr( $post_id ); ?>" />
 			<button type="submit" class="cp-link-danger"><?php esc_html_e( 'Supprimer ce contrôle', 'controle-parapente' ); ?></button>
 		</form>
+		<?php endif; ?>
 
 		<form method="post" id="cp-send-report" action="<?php echo esc_url( self::url( array( 'fiche' => $post_id ) ) ); ?>">
 			<?php wp_nonce_field( 'cp_send_report_' . $post_id ); ?>

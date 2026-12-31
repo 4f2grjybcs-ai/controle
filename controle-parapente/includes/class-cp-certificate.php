@@ -20,7 +20,8 @@ class CP_Certificate {
 		$post_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
 		check_admin_referer( 'cp_certificate_' . $post_id );
 
-		if ( ! $post_id || CP_Post_Type::POST_TYPE !== get_post_type( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) {
+		// Toute l'équipe peut consulter les rapports (lecture seule pour les fiches des autres).
+		if ( ! $post_id || ! CP_Team::can_view( $post_id ) ) {
 			wp_die( esc_html__( 'Accès refusé.', 'controle-parapente' ), 403 );
 		}
 		// Avec &client=1 : aperçu exact de ce que reçoit le client (sans notes internes).

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Contrôle Parapente
  * Description:       Gestion des contrôles (révisions) de parapentes : demandes en ligne, fiche de contrôle complète (porosité, suspentes, calage, visuel), certificat imprimable, suivi client et rappels automatiques.
- * Version:           1.18.3
+ * Version:           1.19.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Contrôle Parapente
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CP_VERSION', '1.18.3' );
+define( 'CP_VERSION', '1.19.0' );
 define( 'CP_FILE', __FILE__ );
 define( 'CP_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CP_URL', plugin_dir_url( __FILE__ ) );
@@ -43,6 +43,8 @@ require_once CP_DIR . 'includes/class-cp-atelier.php';
 require_once CP_DIR . 'includes/class-cp-photos.php';
 require_once CP_DIR . 'includes/class-cp-reserve.php';
 require_once CP_DIR . 'includes/class-cp-lock.php';
+require_once CP_DIR . 'includes/class-cp-team.php';
+require_once CP_DIR . 'includes/class-cp-catalog.php';
 
 add_action(
 	'plugins_loaded',
@@ -58,6 +60,8 @@ add_action(
 		CP_Atelier::init();
 		CP_Photos::init();
 		CP_Lock::init();
+		CP_Team::init();
+		CP_Catalog::init();
 	}
 );
 
