@@ -180,7 +180,7 @@ class CP_Reserve {
 			<label><input type="checkbox" name="cp[sign_report]" value="1" <?php checked( $d['sign_report'], '1' ); ?> /> <?php esc_html_e( 'Signature et tampon sur l\'attestation', 'controle-parapente' ); ?></label>
 		</p>
 		<p>
-			<label><input type="checkbox" name="cp_notify" value="1" checked="checked" /> <?php esc_html_e( 'Prévenir le client par e-mail si le statut change', 'controle-parapente' ); ?></label>
+			<label><input type="checkbox" name="cp_notify" value="1" /> <?php esc_html_e( 'Prévenir le client par e-mail si le statut change', 'controle-parapente' ); ?></label>
 		</p>
 		<?php
 	}

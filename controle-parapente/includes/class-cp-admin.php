@@ -171,7 +171,7 @@ class CP_Admin {
 		</p>
 		<p>
 			<label>
-				<input type="checkbox" name="cp_notify" value="1" checked="checked" />
+				<input type="checkbox" name="cp_notify" value="1" />
 				<?php esc_html_e( 'Prévenir le client par e-mail si le statut change', 'controle-parapente' ); ?>
 			</label>
 		</p>
